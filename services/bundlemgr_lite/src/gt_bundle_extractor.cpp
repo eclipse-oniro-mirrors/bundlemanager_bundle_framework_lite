@@ -27,7 +27,9 @@ extern "C" {
 #include "bundle_util.h"
 #include "bundlems_log.h"
 #include "fcntl.h"
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 #include "gt_bundle_manager_service.h"
+#endif
 #include "gt_bundle_parser.h"
 #include "gt_extractor_util.h"
 #include "sys/stat.h"
@@ -183,6 +185,7 @@ bool GtBundleExtractor::ExtractResourceFile(const char *path, int32_t fp, uint32
     return true;
 }
 
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 uint8_t GtBundleExtractor::ExtractInstallMsg(
     const char *path, char **bundleName, char **label, char **smallIconPath, char **bigIconPath, uint8_t &actionService)
 {
@@ -250,6 +253,7 @@ uint8_t GtBundleExtractor::ParseBundleInfoGetActionService(const char *bundleNam
     uint8_t actionService = FindSkillService(bundleInfo->abilityInfo);
     return actionService;
 }
+#endif // OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 uint8_t GtBundleExtractor::FindSkillService(AbilityInfo *abilityInfo)
 {
     if (abilityInfo == nullptr) {

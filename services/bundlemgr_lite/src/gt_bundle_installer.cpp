@@ -525,9 +525,16 @@ uint8_t GtBundleInstaller::UpdateBundleInfo(uint8_t bundleStyle, uint32_t labelI
         return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
     }
 
-    if (!BundleUtil::IsDir(bundleInfo->abilityInfo->srcPath)) {
-        return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_JS_DIR_ERROR;
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    // Native app has no JS directory, skip JS dir check
+    if (!bundleInfo->isNativeApp) {
+#endif
+        if (!BundleUtil::IsDir(bundleInfo->abilityInfo->srcPath)) {
+            return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_JS_DIR_ERROR;
+        }
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
     }
+#endif
 
     uint8_t errorCode = GtBundleParser::ConvertResInfoToBundleInfo(bundleInfo->codePath, labelId, iconId, bundleInfo);
     if (errorCode != ERR_OK) {

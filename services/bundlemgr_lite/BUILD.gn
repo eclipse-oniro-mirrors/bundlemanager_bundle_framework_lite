@@ -22,6 +22,7 @@ config("bundle_config") {
 if (ohos_kernel_type == "liteos_m") {
   static_library("bundlems") {
     sources = [
+      "src/bundle_daemon_mini_adapter.c",
       "src/bundle_map.cpp",
       "src/bundle_mgr_service.cpp",
       "src/bundle_mgr_slite_feature.cpp",
@@ -56,6 +57,7 @@ if (ohos_kernel_type == "liteos_m") {
       "${hilog_lite_path}/frameworks/featured:hilog_static",
       "${resource_management_lite_path}/frameworks/resmgr_lite:global_resmgr",
       "${samgr_lite_path}/samgr:samgr",
+      "${startup_path}/appspawn_lite:appspawn_lite",
       "//build/lite/config/component/cJSON:cjson_static",
       "//third_party/jerryscript/jerry-core:jerry-core_static",
     ]
@@ -92,6 +94,7 @@ if (ohos_kernel_type == "liteos_m") {
       "${permission_lite_path}/interfaces/kits",
       "${permission_lite_path}/services/pms/include",
       "${appverify_lite_path}/include",
+      "${startup_path}/appspawn_lite/include",
       "//third_party/bounds_checking_function/include",
       "${utils_lite_path}/include",
       "${utils_lite_path}/memory/include",
@@ -127,6 +130,9 @@ if (ohos_kernel_type == "liteos_m") {
       "src/bundle_res_transform.cpp",
       "src/bundle_util.cpp",
       "src/extractor_util.cpp",
+      "src/gt_bundle_extractor.cpp",
+      "src/gt_bundle_parser.cpp",
+      "src/gt_extractor_util.cpp",
       "src/hap_sign_verify.cpp",
       "src/zip_file.cpp",
     ]
@@ -150,6 +156,7 @@ if (ohos_kernel_type == "liteos_m") {
       "${permission_lite_path}/services/pms/include",
       "${appverify_lite_path}/include",
       "//third_party/bounds_checking_function/include",
+      "${startup_path}/init/interfaces/innerkits/include/syspara",
       "${utils_lite_path}/include",
       "${utils_lite_path}/memory",
       "include",

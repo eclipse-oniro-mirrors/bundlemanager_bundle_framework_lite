@@ -45,7 +45,8 @@
         "build": {
             "sub_component": [
                 "//foundation/bundlemanager/bundle_framework_lite/services/bundlemgr_lite:appexecfwk_services_lite",
-                "//foundation/bundlemanager/bundle_framework_lite/frameworks/bundle_lite:appexecfwk_kits_lite"
+                "//foundation/bundlemanager/bundle_framework_lite/frameworks/bundle_lite:appexecfwk_kits_lite",
+                "//foundation/bundlemanager/bundle_framework_lite/interfaces/kits/native_capi:ohbundle_lite"
             ],
             "inner_kits": [
                 {

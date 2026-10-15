@@ -48,7 +48,7 @@
  * @brief Defines the bundle information.
  */
 typedef struct {
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
     /** Whether the application is kept alive */
     bool isKeepAlive;
 

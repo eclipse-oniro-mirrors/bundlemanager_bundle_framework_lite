@@ -378,13 +378,16 @@ bool Install(const char *hapPath, const InstallParam *installParam, InstallerCal
     char data[MAX_IO_SIZE];
     IpcIoInit(&ipcIo, data, MAX_IO_SIZE, OBJECT_NUMBER_IN_INSTALLATION);
     WriteString(&ipcIo, hapPath);
-    const SvcIdentity *svc = OHOS::BundleSelfCallback::GetInstance().RegisterBundleSelfCallback(installerCallback);
+    auto &slot = OHOS::BundleSelfCallback::GetInstance();
+    uint64_t ticket;
+    const SvcIdentity *svc = slot.RegisterBundleSelfCallback(installerCallback, ticket);
     if (svc == nullptr) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Install svc is nullptr");
         return false;
     }
     bool writeRemote = WriteRemoteObject(&ipcIo, svc);
     if (!writeRemote) {
+        slot.Cancel(ticket);
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Install ipc failed");
         return false;
     }
@@ -392,11 +395,12 @@ bool Install(const char *hapPath, const InstallParam *installParam, InstallerCal
     HILOG_DEBUG(HILOG_MODULE_APP, "BMS client invoke install");
     uint8_t result = 0;
     int32_t ret = bmsInnerClient->Invoke(bmsInnerClient, INSTALL, &ipcIo, &result, Notify);
-    if (ret != OHOS_SUCCESS) {
+    if (ret != OHOS_SUCCESS || result != OHOS_SUCCESS) {
+        slot.Cancel(ticket);
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Install invoke failed: %{public}d", ret);
         return false;
     }
-    return result == OHOS_SUCCESS;
+    return true;
 }
 
 bool Uninstall(const char *bundleName, const InstallParam *installParam, InstallerCallback installerCallback)
@@ -417,7 +421,9 @@ bool Uninstall(const char *bundleName, const InstallParam *installParam, Install
         return false;
     }
 
-    const SvcIdentity *svc = OHOS::BundleSelfCallback::GetInstance().RegisterBundleSelfCallback(installerCallback);
+    auto &slot = OHOS::BundleSelfCallback::GetInstance();
+    uint64_t ticket;
+    const SvcIdentity *svc = slot.RegisterBundleSelfCallback(installerCallback, ticket);
     if (svc == nullptr) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Uninstall svc is nullptr");
         return false;
@@ -428,6 +434,7 @@ bool Uninstall(const char *bundleName, const InstallParam *installParam, Install
     WriteString(&ipcIo, bundleName);
     bool writeRemote = WriteRemoteObject(&ipcIo, svc);
     if (!writeRemote) {
+        slot.Cancel(ticket);
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Uninstall ipc failed");
         return false;
     }
@@ -435,11 +442,12 @@ bool Uninstall(const char *bundleName, const InstallParam *installParam, Install
     HILOG_DEBUG(HILOG_MODULE_APP, "BMS client invoke uninstall");
     uint8_t result = 0;
     int32_t ret = bmsInnerClient->Invoke(bmsInnerClient, UNINSTALL, &ipcIo, &result, Notify);
-    if (ret != OHOS_SUCCESS) {
+    if (ret != OHOS_SUCCESS || result != OHOS_SUCCESS) {
+        slot.Cancel(ticket);
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Uninstall invoke failed: %{public}d", ret);
         return false;
     }
-    return result == OHOS_SUCCESS;
+    return true;
 }
 
 uint8_t QueryAbilityInfo(const Want *want, AbilityInfo *abilityInfo)
@@ -681,17 +689,12 @@ uint8_t GetBundleInfos(const int flags, BundleInfo **bundleInfos, int32_t *len)
     IpcIo ipcIo;
     char data[MAX_IO_SIZE];
     IpcIoInit(&ipcIo, data, MAX_IO_SIZE, 0);
-#ifdef __LINUX__
-    WriteInt32(&ipcIo, flags);
-    return ObtainInnerBundleInfos(flags, bundleInfos, len, GET_BUNDLE_INFOS, &ipcIo);
-#else
     WriteInt32(&ipcIo, GET_BUNDLE_INFOS);
     WriteInt32(&ipcIo, flags);
     BasicInfo basicInfo;
     basicInfo.flags = flags;
     basicInfo.metaDataKey = nullptr;
     return ObtainBundleInfos(basicInfo, bundleInfos, len, GET_BUNDLE_INFOS, &ipcIo);
-#endif
 }
 
 uint32_t GetBundleSize(const char *bundleName)
@@ -735,7 +738,15 @@ uint8_t QueryKeepAliveBundleInfos(BundleInfo **bundleInfos, int32_t *len)
     IpcIo ipcIo;
     char data[MAX_IO_SIZE];
     IpcIoInit(&ipcIo, data, MAX_IO_SIZE, 0);
+#ifdef __LINUX__
+    WriteInt32(&ipcIo, QUERY_KEEPALIVE_BUNDLE_INFOS);
+    BasicInfo basicInfo;
+    basicInfo.flags = 0;
+    basicInfo.metaDataKey = nullptr;
+    return ObtainBundleInfos(basicInfo, bundleInfos, len, QUERY_KEEPALIVE_BUNDLE_INFOS, &ipcIo);
+#else
     return ObtainInnerBundleInfos(0, bundleInfos, len, QUERY_KEEPALIVE_BUNDLE_INFOS, &ipcIo);
+#endif
 }
 
 uint8_t GetBundleInfosByMetaData(const char *metaDataKey, BundleInfo **bundleInfos, int32_t *len)
@@ -746,8 +757,17 @@ uint8_t GetBundleInfosByMetaData(const char *metaDataKey, BundleInfo **bundleInf
     IpcIo ipcIo;
     char data[MAX_IO_SIZE];
     IpcIoInit(&ipcIo, data, MAX_IO_SIZE, 0);
+#ifdef __LINUX__
+    WriteInt32(&ipcIo, GET_BUNDLE_INFOS_BY_METADATA);
+    WriteString(&ipcIo, metaDataKey);
+    BasicInfo basicInfo;
+    basicInfo.flags = 0;
+    basicInfo.metaDataKey = const_cast<char *>(metaDataKey);
+    return ObtainBundleInfos(basicInfo, bundleInfos, len, GET_BUNDLE_INFOS_BY_METADATA, &ipcIo);
+#else
     WriteString(&ipcIo, metaDataKey);
     return ObtainInnerBundleInfos(0, bundleInfos, len, GET_BUNDLE_INFOS_BY_METADATA, &ipcIo);
+#endif
 }
 
 uint8_t GetBundleNameForUid(int32_t uid, char **bundleName)
