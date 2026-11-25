@@ -17,10 +17,12 @@
 
 #include <climits>
 #include <cstdint>
+#include <dirent.h>
 #include <getopt.h>
 #include <iostream>
 #include <pthread.h>
 #include <semaphore.h>
+#include <sys/stat.h>
 
 #include "adapter.h"
 #include "appexecfwk_errors.h"
@@ -67,6 +69,7 @@ const std::string UNINSTALL_HELP_MESSAGE = "Usage: uninstall bundle-name [option
 const std::string DUMP_HELP_MESSAGE = "Usage: dump [options]\n"
                                       "Option Description:\n"
                                       "\t--help|-h                   help menu\n"
+                                      "\t--all|-a                    app list\n"
                                       "\t--list|-l                   app list\n"
                                       "\t--bundlename|-n           dump installed hap's info\n"
                                       "\t--metadatakey|-m           dump bundleNames match metaData key\n";
@@ -80,15 +83,17 @@ const std::string HELP_MESSAGE = INSTALL_HELP_MESSAGE + UNINSTALL_HELP_MESSAGE +
     ENABLE_HELP_MESSAGE;
 const std::string ERROR_COMMAND = "error command!\n";
 const std::string ERROR_OPTION = "error option!\n";
-const std::string ERROR_INSTALL_PATH = "invalid path!\n";
+const std::string ERROR_INSTALL_PATH = "invalid path!";
+const std::string ERROR_INSTALL_REQ = "install request not sent!";
 const std::string ERROR_EXTRA_PARAMETER = "extra parameter!\n";
 const std::string ERROR_SEM_ERROR = "sem init failed!\n";
 const std::string ERROR_DUMP_FAIL = "no bundle info!\n";
 const std::string ERROR_DUMP_ERROR = "dump info error!\n";
 
-const std::string SHORT_OPTIONS = "n:hlp:m:";
+const std::string SHORT_OPTIONS = "n:halp:m:";
 const struct option LONG_OPTIONS[] = {
     {"help", no_argument, nullptr, 'h'},
+    {"all", no_argument, nullptr, 'a'},
     {"list", no_argument, nullptr, 'l'},
     {"bundlename", required_argument, nullptr, 'n'},
     {"happath", required_argument, nullptr, 'p'},
@@ -164,6 +169,89 @@ static void BmToolDeathNotify(void *arg)
     exit(-1);
 }
 
+static const char HAP_SUFFIX[] = ".hap";
+
+/*
+ * Counters for a directory install, reset by InstallHapDir before its loop.
+ * success/failed are filled in by the install callback, so they only cover the
+ * requests BMS really handled: attempted == success + failed always holds.
+ * ignored counts the directory entries that are not *.hap, skipped counts the
+ * *.hap entries whose install request was not even sent.
+ */
+static int32_t g_batchSuccess = 0;
+static int32_t g_batchFailed = 0;
+
+static bool IsHapFile(const char *name)
+{
+    if (name == nullptr) {
+        return false;
+    }
+    size_t len = strlen(name);
+    size_t suffixLen = strlen(HAP_SUFFIX);
+    if (len <= suffixLen) {
+        return false;
+    }
+    return strcmp(name + len - suffixLen, HAP_SUFFIX) == 0;
+}
+
+static void BatchInstallCallback(const uint8_t resultCode, const void *resultMessage)
+{
+    if (resultCode == ERR_OK) {
+        g_batchSuccess++;
+    } else {
+        g_batchFailed++;
+    }
+    ReceiveCallback(resultCode, resultMessage);
+}
+
+/*
+ * When -p points to a directory, install every *.hap in it one by one.
+ * Without this, -p only accepts a single file and one call installs one bundle.
+ * A single file path still goes through the original single-bundle flow.
+ * The number of haps is not limited here: BMS decides whether another bundle
+ * can still be installed, and the launcher decides how many icons it shows.
+ */
+static void InstallHapDir(const char *dirPath)
+{
+    DIR *dir = opendir(dirPath);
+    if (dir == nullptr) {
+        printf("error message: %s\n", ERROR_INSTALL_PATH.c_str());
+        return;
+    }
+    int32_t attempted = 0;
+    int32_t skipped = 0;
+    int32_t ignored = 0;
+    g_batchSuccess = 0;
+    g_batchFailed = 0;
+    struct dirent *ent = nullptr;
+    while ((ent = readdir(dir)) != nullptr) {
+        if ((strcmp(ent->d_name, ".") == 0) || (strcmp(ent->d_name, "..") == 0)) {
+            continue;
+        }
+        if (!IsHapFile(ent->d_name)) {
+            ignored++;
+            continue;
+        }
+        char hapPath[PATH_MAX + 1] = { 0 };
+        if (snprintf_s(hapPath, sizeof(hapPath), sizeof(hapPath) - 1, "%s/%s", dirPath, ent->d_name) < 0) {
+            printf("error message: %s\n", ERROR_INSTALL_PATH.c_str());
+            skipped++;
+            continue;
+        }
+        printf("batch install [%d] %s\n", attempted + 1, hapPath);
+        if (!Install(hapPath, &g_installParam, BatchInstallCallback)) {
+            printf("error message: %s\n", ERROR_INSTALL_REQ.c_str());
+            skipped++;
+            continue;
+        }
+        sem_wait(&g_sem);
+        attempted++;
+    }
+    closedir(dir);
+    printf("batch install done: attempted %d, success %d, failed %d, skipped %d, ignored %d\n",
+        attempted, g_batchSuccess, g_batchFailed, skipped, ignored);
+}
+
 void CommandParser::RunAsInstallCommand(int32_t argc, char *argv[]) const
 {
     if (argc > MAX_ARGUMENT_NUMBER) {
@@ -180,7 +268,7 @@ void CommandParser::RunAsInstallCommand(int32_t argc, char *argv[]) const
             case 'h':
                 printf("%s\n", INSTALL_HELP_MESSAGE.c_str());
                 break;
-            case 'p':
+            case 'p': {
                 if (sem_init(&g_sem, 0, 0)) {
                     printf("error message: %s\n", ERROR_SEM_ERROR.c_str());
                     return;
@@ -197,9 +285,16 @@ void CommandParser::RunAsInstallCommand(int32_t argc, char *argv[]) const
                     printf("error message: %s\n", "death callback is registered unsuccessfully");
                     return;
                 }
-                Install(realPath, &g_installParam, ReceiveCallback);
-                sem_wait(&g_sem);
+                struct stat pathStat;
+                if ((stat(realPath, &pathStat) == 0) && S_ISDIR(pathStat.st_mode)) {
+                    InstallHapDir(realPath);
+                } else if (Install(realPath, &g_installParam, ReceiveCallback)) {
+                    sem_wait(&g_sem);
+                } else {
+                    printf("error message: %s\n", ERROR_INSTALL_REQ.c_str());
+                }
                 break;
+            }
             default:
                 printf("%s\n", (ERROR_OPTION + INSTALL_HELP_MESSAGE).c_str());
                 break;
@@ -256,6 +351,7 @@ void CommandParser::RunAsDumpCommand(int32_t argc, char *argv[]) const
         case 'n':
             GetInstallBundleInfo(optarg);
             break;
+        case 'a':
         case 'l':
             GetInstallBundleInfos(argc);
             break;
