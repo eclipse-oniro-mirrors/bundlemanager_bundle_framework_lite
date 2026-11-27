@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -434,18 +434,9 @@ uint8_t BundleParser::ParseModuleInfo(const cJSON *moduleObject, BundleProfile &
     // parse metaData
     errorCode = ParseModuleMetaData(moduleObject, bundleProfile);
     CHECK_IS_TRUE((errorCode == ERR_OK), errorCode);
-    // parse srcLanguage: explicit declaration takes priority over js array
-    char *srcLanguage = ParseValue(moduleObject, PROFILE_KEY_SRC_LANGUAGE);
-    if (srcLanguage != nullptr && strcmp(srcLanguage, SRC_LANGUAGE_C) == 0) {
-        bundleProfile.isNativeApp = true;
-    } else if (srcLanguage != nullptr && strcmp(srcLanguage, SRC_LANGUAGE_JS) == 0) {
-        bundleProfile.isNativeApp = false;
-    } else {
-        // fallback: js field absent/empty => native app
-        object = ParseValue(moduleObject, PROFILE_KEY_JS, static_cast<cJSON *>(nullptr));
-        bundleProfile.isNativeApp = ((object == nullptr) ||
-            (cJSON_IsArray(object) && cJSON_GetArraySize(object) == 0));
-    }
+    // parse js config, if object is null or [], it means nativeApp, otherwise is js app
+    object = ParseValue(moduleObject, PROFILE_KEY_JS, nullptr);
+    bundleProfile.isNativeApp = ((object == nullptr) || (cJSON_IsArray(object) && cJSON_GetArraySize(object) == 0));
     // parse abilityInfo
     return ParseAbilityInfos(moduleObject, bundleProfile, bundleRes);
 }

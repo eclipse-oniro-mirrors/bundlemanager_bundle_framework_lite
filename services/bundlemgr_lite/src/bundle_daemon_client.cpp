@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -239,6 +239,19 @@ int32_t BundleDaemonClient::ExtractHap(const char *hapFile, const char *codePath
     }
 
     return CallClientInvoke(EXTRACT_HAP, hapFile, codePath);
+}
+
+int32_t BundleDaemonClient::ExtractBinHap(const char *binFile, const char *codePath)
+{
+    if (!initialized_) {
+        return EC_NOINIT;
+    }
+    if (binFile == nullptr || codePath == nullptr) {
+        PRINTE("BundleDaemonClient", "invalid params: binFile or codePath is nullptr");
+        return EC_INVALID;
+    }
+
+    return CallClientInvoke(EXTRACT_BIN_HAP, binFile, codePath);
 }
 
 int32_t BundleDaemonClient::RenameFile(const char *oldFile, const char *newFile)

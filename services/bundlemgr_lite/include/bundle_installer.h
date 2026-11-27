@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -36,19 +36,12 @@ public:
     uint8_t Uninstall(const char *bundleName, const InstallParam &installParam);
     std::string GetCodeDirPath() const;
     std::string GetDataDirPath() const;
+    static bool IsBinFormat(const char *path);
 private:
     uint8_t ProcessBundleInstall(const std::string &path, const char *randStr, InstallRecord &installRecord,
         uint8_t hapType);
     uint8_t ProcessBinBundleInstall(const std::string &path, const char *randStr, InstallRecord &installRecord,
         uint8_t hapType);
-    uint8_t ParseBinBundleInstall(const std::string &path, int32_t &fp, char *&bundleName,
-        Permissions &permissions, BundleRes &bundleRes, BundleInfo *&bundleInfo, uint32_t &totalFileSize);
-    uint8_t InitBinBundleInstallRecord(int32_t fp, char *bundleName, Permissions &permissions,
-        BundleRes &bundleRes, BundleInfo *bundleInfo, InstallRecord &installRecord);
-    uint8_t InstallBinBundleFiles(const char *randStr, InstallRecord &installRecord, uint8_t hapType,
-        BundleInfo *&bundleInfo, Permissions &permissions, BundleRes &bundleRes, int32_t fp, char *bundleName,
-        uint32_t totalFileSize);
-    bool IsBinFormat(const char *path);
     uint8_t HandleFileAndBackUpRecord(const char *codePath, const char *randStr, InstallRecord &record,
         bool isUpdate, uint8_t hapType);
     uint8_t UpdateBundleInfo(const char *appId, const BundleRes &bundleRes, BundleInfo *bundleInfo, bool isUpdate,

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -25,23 +25,29 @@
 namespace OHOS {
 class GtBundleParser {
 public:
-    static BundleInfo *ParseHapProfile(const char *path, BundleRes *bundleRes);
-    static uint8_t ParseHapProfile(int32_t fp, uint32_t fileSize, Permissions &permissions, BundleRes &bundleRes,
-        BundleInfo **bundleInfo);
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static bool ParseBundleAttr(const char *path, char **bundleName, int32_t &versionCode);
+    static BundleInfo *ParseHapProfile(const char *path, BundleRes *bundleRes);
     static uint8_t ConvertResInfoToBundleInfo(const char *path, uint32_t labelId, uint32_t iconId,
         BundleInfo *bundleInfo);
+#endif
+    static uint8_t ParseHapProfile(int32_t fp, uint32_t fileSize, Permissions &permissions, BundleRes &bundleRes,
+        BundleInfo **bundleInfo);
 private:
     static uint8_t ParseJsonInfo(const cJSON *appObject, const cJSON *configObject, const cJSON *moduleObject,
         BundleProfile &bundleProfile, BundleRes &bundleRes);
     static uint8_t CheckApiVersion(const cJSON *appObject, BundleProfile &bundleProfile);
     static uint8_t CheckApi10Version(int32_t compatibleApiVersion);
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static BundleInfo *CreateBundleInfo(const char *path, const BundleProfile &bundleProfile,
         const BundleRes &bundleRes);
     static bool ConvertIconResToBundleInfo(const char *resPath, uint32_t iconId, BundleInfo *bundleInfo);
+#endif
     static uint8_t ParseModuleInfo(const cJSON *moduleObject, BundleProfile &bundleProfile, BundleRes &bundleRes);
     static uint8_t ParseAbilityInfo(const cJSON *abilityInfoObjects, BundleProfile &bundleProfile,
         BundleRes &bundleRes);
+    static uint8_t ParseAbilityIcon(const cJSON *abilityObject, BundleProfile &bundleProfile,
+        AbilityRes &abilityRes);
     static uint8_t ParseModuleMetaData(const cJSON *moduleObject, BundleProfile &bundleProfile);
     static uint8_t ParseAllAbilityInfo(const cJSON *abilityObjects, BundleProfile &bundleProfile);
     static uint8_t ParsePerAbilityInfo(const cJSON *abilityObjects, AbilityInfo &abilityInfo);

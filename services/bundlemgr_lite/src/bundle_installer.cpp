@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -41,6 +41,26 @@ const char DELIMITER[] = "_";
 const char APPID[] = "appId";
 #endif
 const uint8_t RAND_NUM = 16;
+
+namespace {
+uint8_t ParseBinBundleProfile(const std::string &path, Permissions &permissions, BundleRes &bundleRes,
+    BundleInfo **bundleInfo)
+{
+    int32_t fp = -1;
+    char *bundleName = nullptr;
+    uint8_t errorCode = GtBundleExtractor::ExtractBundleParam(path.c_str(), fp, &bundleName);
+    AdapterFree(bundleName);
+    if (errorCode == ERR_OK) {
+        // The file size includes the signature area, which the Mini parser handles.
+        uint32_t totalFileSize = BundleUtil::GetFileSize(path.c_str());
+        errorCode = GtBundleParser::ParseHapProfile(fp, totalFileSize, permissions, bundleRes, bundleInfo);
+    }
+    if (fp >= 0) {
+        close(fp);
+    }
+    return errorCode;
+}
+}
 
 BundleInstaller::BundleInstaller(const std::string &codeDirPath, const std::string &dataDirPath)
 {
@@ -165,24 +185,9 @@ uint8_t BundleInstaller::Install(const char *path, const InstallParam &installPa
     }
 
     RestoreInstallEnv(installParam);
-    // Move shared libs to SHARED_LIB_PATH so dlopen can find them without reboot
+    // scan shared lib path immediately so that shared_libs of the new installed bundle take effect
     ManagerService::GetInstance().ScanSharedLibPath();
     return ERR_OK;
-}
-
-bool BundleInstaller::IsBinFormat(const char *path)
-{
-    if (path == nullptr) {
-        return false;
-    }
-    int32_t fp = open(path, O_RDONLY);
-    if (fp < 0) {
-        return false;
-    }
-    unsigned char magic = 0;
-    bool isBin = (read(fp, &magic, 1) == 1) && (magic == 0xBE);
-    close(fp);
-    return isBin;
 }
 
 uint8_t BundleInstaller::ProcessBundleInstall(const std::string &path, const char *randStr,
@@ -196,7 +201,7 @@ uint8_t BundleInstaller::ProcessBundleInstall(const std::string &path, const cha
     // check path
     uint8_t errorCode = CheckInstallFileIsValid(const_cast<char *>(path.c_str()));
     CHECK_PRO_RESULT(errorCode, bundleInfo, permissions, bundleRes.abilityRes);
-    // route .bin format (mini HAP) to GT-based installer path
+    // .bin format uses mini system pack, route to bin install process
     if (IsBinFormat(path.c_str())) {
         return ProcessBinBundleInstall(path, randStr, installRecord, hapType);
     }
@@ -268,81 +273,61 @@ uint8_t BundleInstaller::ProcessBundleInstall(const std::string &path, const cha
     return ERR_OK;
 }
 
-uint8_t BundleInstaller::ParseBinBundleInstall(const std::string &path, int32_t &fp, char *&bundleName,
-    Permissions &permissions, BundleRes &bundleRes, BundleInfo *&bundleInfo, uint32_t &totalFileSize)
+bool BundleInstaller::IsBinFormat(const char *path)
 {
-    // extract .bin header (magic + bundleName)
-    uint8_t errorCode = GtBundleExtractor::ExtractBundleParam(path.c_str(), fp, &bundleName);
-    if (errorCode != ERR_OK) {
-        return errorCode;
+    if (path == nullptr) {
+        return false;
     }
+    int32_t fp = open(path, O_RDONLY);
     if (fp < 0) {
-        AdapterFree(bundleName);
-        return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
+        return false;
     }
-    totalFileSize = static_cast<uint32_t>(BundleUtil::GetFileSize(path.c_str()));
-    // parse config.json from .bin
-    errorCode = GtBundleParser::ParseHapProfile(fp, totalFileSize, permissions, bundleRes, &bundleInfo);
-    if (errorCode != ERR_OK) {
-        close(fp);
-        AdapterFree(bundleName);
-        AdapterFree(permissions.permissionTrans);
-        AdapterFree(bundleRes.abilityRes);
-        return errorCode;
-    }
-    return ERR_OK;
+    unsigned char magic = 0;
+    bool isBin = (read(fp, &magic, 1) == 1) && (magic == 0xBE);
+    close(fp);
+    return isBin;
 }
 
-uint8_t BundleInstaller::InitBinBundleInstallRecord(int32_t fp, char *bundleName, Permissions &permissions,
-    BundleRes &bundleRes, BundleInfo *bundleInfo, InstallRecord &installRecord)
+uint8_t BundleInstaller::ProcessBinBundleInstall(const std::string &path, const char *randStr,
+    InstallRecord &installRecord, uint8_t hapType)
 {
-    // .bin format has no small-system signature; set appId directly
-    installRecord.bundleName = bundleInfo->bundleName;
+    BundleInfo *bundleInfo = nullptr;
+    Permissions permissions = {.permNum = 0, .permissionTrans = nullptr};
+    BundleRes bundleRes = {
+        .bundleName = nullptr, .moduleDescriptionId = 0, .abilityRes = nullptr, .totalNumOfAbilityRes = 0
+    };
+    uint8_t errorCode = ParseBinBundleProfile(path, permissions, bundleRes, &bundleInfo);
+    CHECK_PRO_RESULT(errorCode, bundleInfo, permissions, bundleRes.abilityRes);
+    // bin uses mini signature system which can not be verified on small system, appId is bundleName
     bundleInfo->appId = Utils::Strdup(bundleInfo->bundleName);
-    if (bundleInfo->appId == nullptr) {
-        close(fp);
-        AdapterFree(bundleName);
-        BundleInfoUtils::FreeBundleInfo(bundleInfo);
-        AdapterFree(permissions.permissionTrans);
-        AdapterFree(bundleRes.abilityRes);
-        return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
-    }
+    errorCode = (bundleInfo->appId == nullptr) ? ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR : ERR_OK;
+    CHECK_PRO_RESULT(errorCode, bundleInfo, permissions, bundleRes.abilityRes);
+    installRecord.bundleName = bundleInfo->bundleName;
     installRecord.appId = bundleInfo->appId;
     installRecord.versionCode = bundleInfo->versionCode;
-    uint8_t errorCode = CheckVersionAndSignature(installRecord.bundleName, bundleInfo);
-    if (errorCode != ERR_OK) {
-        close(fp);
-        AdapterFree(bundleName);
-        BundleInfoUtils::FreeBundleInfo(bundleInfo);
-        AdapterFree(permissions.permissionTrans);
-        AdapterFree(bundleRes.abilityRes);
-        return errorCode;
+    // align codePath and dataPath with codeDirPath_ and dataDirPath_ for external install mode,
+    // update scenario is aligned with old paths in CheckVersionAndSignature
+    std::string codePath = codeDirPath_ + PATH_SEPARATOR + bundleInfo->bundleName;
+    std::string dataPath = dataDirPath_ + PATH_SEPARATOR + bundleInfo->bundleName;
+    if (!BundleInfoUtils::SetBundleInfoCodePath(bundleInfo, codePath.c_str()) ||
+        !BundleInfoUtils::SetBundleInfoDataPath(bundleInfo, dataPath.c_str())) {
+        HILOG_ERROR(HILOG_MODULE_APP, "set codePath or dataPath fail when install bin bundle!");
+        CHECK_PRO_RESULT(ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR, bundleInfo, permissions, bundleRes.abilityRes);
     }
-    return ERR_OK;
-}
-
-uint8_t BundleInstaller::InstallBinBundleFiles(const char *randStr, InstallRecord &installRecord, uint8_t hapType,
-    BundleInfo *&bundleInfo, Permissions &permissions, BundleRes &bundleRes, int32_t fp, char *bundleName,
-    uint32_t totalFileSize)
-{
-    std::string codePath = std::string(bundleInfo->codePath);
+    // check version and signature when in update status
+    errorCode = CheckVersionAndSignature(installRecord.bundleName, bundleInfo);
+    CHECK_PRO_RESULT(errorCode, bundleInfo, permissions, bundleRes.abilityRes);
+    std::string moduleCodePath = std::string(bundleInfo->codePath) + PATH_SEPARATOR +
+        bundleInfo->moduleInfos[0].moduleName;
     installRecord.codePath = bundleInfo->codePath;
-    std::string tmpCodePath = codePath + randStr;
-
-    // extract .bin files to tmpCodePath
-    uint8_t errorCode = GtBundleExtractor::ExtractHap(tmpCodePath.c_str(), bundleName, fp, totalFileSize, hapType);
-    close(fp);
-    AdapterFree(bundleName);
-    if (errorCode != ERR_OK) {
-        BundleInfoUtils::FreeBundleInfo(bundleInfo);
-        AdapterFree(permissions.permissionTrans);
-        AdapterFree(bundleRes.abilityRes);
-        return ERR_APPEXECFWK_INSTALL_FAILED_EXTRACT_HAP_ERROR;
-    }
-
-    // rename install path and record install info
+    // extract bin file to tmp code path through daemon
+    std::string tmpCodePath = moduleCodePath + randStr;
+    errorCode = (BundleDaemonClient::GetInstance().ExtractBinHap(path.c_str(), tmpCodePath.c_str()) == EC_SUCCESS) ?
+        ERR_OK : ERR_APPEXECFWK_INSTALL_FAILED_EXTRACT_HAP_ERROR;
+    CHECK_PRO_PART_ROLLBACK(errorCode, tmpCodePath, permissions, bundleInfo, bundleRes.abilityRes);
+    // rename install path and record install infomation
     bool isUpdate = ManagerService::GetInstance().QueryBundleInfo(installRecord.bundleName) != nullptr;
-    errorCode = HandleFileAndBackUpRecord(codePath.c_str(), randStr, installRecord, isUpdate, hapType);
+    errorCode = HandleFileAndBackUpRecord(moduleCodePath.c_str(), randStr, installRecord, isUpdate, hapType);
     CHECK_PRO_ROLLBACK(errorCode, permissions, bundleInfo, bundleRes.abilityRes, randStr);
     bundleInfo->uid = installRecord.uid;
     bundleInfo->gid = installRecord.uid;
@@ -357,31 +342,6 @@ uint8_t BundleInstaller::InstallBinBundleFiles(const char *randStr, InstallRecor
     AdapterFree(permissions.permissionTrans);
     AdapterFree(bundleRes.abilityRes);
     return ERR_OK;
-}
-
-uint8_t BundleInstaller::ProcessBinBundleInstall(const std::string &path, const char *randStr,
-    InstallRecord &installRecord, uint8_t hapType)
-{
-    BundleInfo *bundleInfo = nullptr;
-    Permissions permissions = {.permNum = 0, .permissionTrans = nullptr};
-    BundleRes bundleRes = {
-        .bundleName = nullptr, .moduleDescriptionId = 0, .abilityRes = nullptr, .totalNumOfAbilityRes = 0
-    };
-    int32_t fp = -1;
-    char *bundleName = nullptr;
-    uint32_t totalFileSize = 0;
-
-    uint8_t errorCode = ParseBinBundleInstall(path, fp, bundleName, permissions, bundleRes, bundleInfo,
-        totalFileSize);
-    if (errorCode != ERR_OK) {
-        return errorCode;
-    }
-    errorCode = InitBinBundleInstallRecord(fp, bundleName, permissions, bundleRes, bundleInfo, installRecord);
-    if (errorCode != ERR_OK) {
-        return errorCode;
-    }
-    return InstallBinBundleFiles(randStr, installRecord, hapType, bundleInfo, permissions, bundleRes, fp,
-        bundleName, totalFileSize);
 }
 
 uint8_t BundleInstaller::ReshapeAppId(const char *bundleName, std::string &appId)

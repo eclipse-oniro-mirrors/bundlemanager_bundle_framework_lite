@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -291,7 +291,14 @@ uint8_t GtBundleInstaller::ProcessBundleInstall(const char *path, const char *ra
     installRecord.jsEngineVersion = jsEngineVersion;
     // try to transform js file to bc file
     RefreshAllServiceTimeStamp();
-    errorCode = TransformJsToBc(tmpCodePath, installRecord);
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    // bc transform is meaningless for native app which has no js files
+    if (!bundleInfo->isNativeApp) {
+#endif
+        errorCode = TransformJsToBc(tmpCodePath, installRecord);
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    }
+#endif
     CHECK_PRO_PART_ROLLBACK(errorCode, tmpCodePath, permissions, bundleInfo, signatureInfo);
 #endif
     (void) GtManagerService::GetInstance().ReportInstallCallback(OPERATION_DOING, 0,
@@ -526,7 +533,7 @@ uint8_t GtBundleInstaller::UpdateBundleInfo(uint8_t bundleStyle, uint32_t labelI
     }
 
 #if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
-    // Native app has no JS directory, skip JS dir check
+    // native app has no js directory, skip js dir check
     if (!bundleInfo->isNativeApp) {
 #endif
         if (!BundleUtil::IsDir(bundleInfo->abilityInfo->srcPath)) {

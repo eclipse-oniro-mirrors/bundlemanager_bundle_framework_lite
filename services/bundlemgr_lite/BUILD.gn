@@ -1,4 +1,4 @@
-# Copyright (c) 2020 Huawei Device Co., Ltd.
+# Copyright (c) 2020-2026 Huawei Device Co., Ltd.
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -22,7 +22,6 @@ config("bundle_config") {
 if (ohos_kernel_type == "liteos_m") {
   static_library("bundlems") {
     sources = [
-      "src/bundle_daemon_mini_adapter.c",
       "src/bundle_map.cpp",
       "src/bundle_mgr_service.cpp",
       "src/bundle_mgr_slite_feature.cpp",
@@ -57,7 +56,6 @@ if (ohos_kernel_type == "liteos_m") {
       "${hilog_lite_path}/frameworks/featured:hilog_static",
       "${resource_management_lite_path}/frameworks/resmgr_lite:global_resmgr",
       "${samgr_lite_path}/samgr:samgr",
-      "${startup_path}/appspawn_lite:appspawn_lite",
       "//build/lite/config/component/cJSON:cjson_static",
       "//third_party/jerryscript/jerry-core:jerry-core_static",
     ]
@@ -94,7 +92,6 @@ if (ohos_kernel_type == "liteos_m") {
       "${permission_lite_path}/interfaces/kits",
       "${permission_lite_path}/services/pms/include",
       "${appverify_lite_path}/include",
-      "${startup_path}/appspawn_lite/include",
       "//third_party/bounds_checking_function/include",
       "${utils_lite_path}/include",
       "${utils_lite_path}/memory/include",
@@ -149,6 +146,7 @@ if (ohos_kernel_type == "liteos_m") {
       "${appexecfwk_lite_path}/utils/bundle_lite",
       "${samgr_lite_path}/interfaces/kits/registry",
       "${samgr_lite_path}/interfaces/kits/samgr",
+      "${startup_path}/init/interfaces/innerkits/include/syspara",
       "//third_party/cJSON",
       "//third_party/zlib",
       "//third_party/zlib/contrib/minizip",
@@ -156,7 +154,6 @@ if (ohos_kernel_type == "liteos_m") {
       "${permission_lite_path}/services/pms/include",
       "${appverify_lite_path}/include",
       "//third_party/bounds_checking_function/include",
-      "${startup_path}/init/interfaces/innerkits/include/syspara",
       "${utils_lite_path}/include",
       "${utils_lite_path}/memory",
       "include",
@@ -168,6 +165,7 @@ if (ohos_kernel_type == "liteos_m") {
       "${hilog_lite_path}/frameworks/featured:hilog_shared",
       "${resource_management_lite_path}/frameworks/resmgr_lite:global_resmgr",
       "${samgr_lite_path}/samgr:samgr",
+      "${startup_path}/init/interfaces/innerkits:libbegetutil",
       "//build/lite/config/component/cJSON:cjson_shared",
       "//build/lite/config/component/zlib:zlib_shared",
     ]
