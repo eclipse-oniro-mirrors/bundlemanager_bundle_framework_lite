@@ -762,6 +762,9 @@ void ManagerService::ScanSharedLibPath()
         return;
     }
     for (int32_t index = 0; index < len; ++index) {
+        if (!(bundleInfos + index)->isSystemApp) {
+            continue;
+        }
         std::string path = (bundleInfos + index)->codePath;
         path = path + PATH_SEPARATOR + (bundleInfos + index)->moduleInfos[0].moduleName + PATH_SEPARATOR +
                SHARED_LIB_NAME;

@@ -108,6 +108,9 @@ const char PROFILE_KEY_MODULE_ABILITY_LAUNCHTYPE[] = "launchType";
 const char PROFILE_KEY_MODULE_ABILITY_VISIBLE[] = "visible";
 const char PROFILE_KEY_MODULE_ABILITY_DEVICE_CAP[] = "deviceCapability";
 const char PROFILE_KEY_MODULE_ABILITY_SRC_PATH[] = "srcPath";
+const char PROFILE_KEY_SRC_LANGUAGE[] = "srcLanguage";
+const char SRC_LANGUAGE_C[] = "c";
+const char SRC_LANGUAGE_JS[] = "js";
 // js config
 const char PROFILE_KEY_JS[] = "js";
 
@@ -137,6 +140,7 @@ const char DEFAULT_ICON_SETTING[] = "$media:icon";
 
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 const char DEFAULT_DEVICE_TYPE[] = "smartVision";
+const char LITE_PANEL_DEVICE_TYPE[] = "litePanel";
 const char INSTALL_PATH[] = "/storage/app/run";
 const char DATA_PATH[] = "/storage/app/data";
 const char JSON_PATH[] = "/storage/app/etc/bundles/";
@@ -237,6 +241,10 @@ struct BundleProfile {
 #if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
     bool isKeepAlive;
     bool isNativeApp;
+#endif
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+    bool hasNativeLanguage = false;
+    bool isInstalling = false;
 #endif
     char *bundleName;
     char *vendor;

@@ -47,14 +47,19 @@ uint8_t ParseBinBundleProfile(const std::string &path, Permissions &permissions,
     BundleInfo **bundleInfo)
 {
     int32_t fp = -1;
-    char *bundleName = nullptr;
-    uint8_t errorCode = GtBundleExtractor::ExtractBundleParam(path.c_str(), fp, &bundleName);
-    AdapterFree(bundleName);
+    char *headerBundleName = nullptr;
+    uint8_t errorCode = GtBundleExtractor::ExtractBundleParam(path.c_str(), fp, &headerBundleName);
     if (errorCode == ERR_OK) {
         // The file size includes the signature area, which the Mini parser handles.
         uint32_t totalFileSize = BundleUtil::GetFileSize(path.c_str());
         errorCode = GtBundleParser::ParseHapProfile(fp, totalFileSize, permissions, bundleRes, bundleInfo);
     }
+    // The install callback uses the header name. The install record uses the name from config.json.
+    if (errorCode == ERR_OK && strcmp(headerBundleName, (*bundleInfo)->bundleName) != 0) {
+        HILOG_ERROR(HILOG_MODULE_APP, "Bin header bundle name does not match config.json");
+        errorCode = ERR_APPEXECFWK_INSTALL_FAILED_FILE_DATA_INVALID;
+    }
+    AdapterFree(headerBundleName);
     if (fp >= 0) {
         close(fp);
     }
@@ -185,8 +190,6 @@ uint8_t BundleInstaller::Install(const char *path, const InstallParam &installPa
     }
 
     RestoreInstallEnv(installParam);
-    // scan shared lib path immediately so that shared_libs of the new installed bundle take effect
-    ManagerService::GetInstance().ScanSharedLibPath();
     return ERR_OK;
 }
 
@@ -330,7 +333,7 @@ uint8_t BundleInstaller::ProcessBinBundleInstall(const std::string &path, const 
     errorCode = HandleFileAndBackUpRecord(moduleCodePath.c_str(), randStr, installRecord, isUpdate, hapType);
     CHECK_PRO_ROLLBACK(errorCode, permissions, bundleInfo, bundleRes.abilityRes, randStr);
     bundleInfo->uid = installRecord.uid;
-    bundleInfo->gid = installRecord.uid;
+    bundleInfo->gid = installRecord.gid;
     // store permissions
     errorCode = StorePermissions(installRecord.bundleName, permissions.permissionTrans, permissions.permNum,
         isUpdate);

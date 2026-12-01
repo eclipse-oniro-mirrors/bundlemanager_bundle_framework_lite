@@ -20,6 +20,7 @@
 #include "bundle_info_creator.h"
 #include "bundle_util.h"
 #include "bundle_log.h"
+#include "parameter.h"
 #include "samgr_lite.h"
 #include "securec.h"
 #include "utils.h"
@@ -300,6 +301,7 @@ uint8_t BundleParser::ParseHapProfile(const std::string &path, Permissions &perm
         return ERR_APPEXECFWK_SYSTEM_INTERNAL_ERROR;
     }
 
+    bundleProfile.isInstalling = true;
     errorCode = ParseJsonInfo(appObject, configObject, moduleObject, bundleProfile, bundleRes);
     CHECK_PARSE_RESULT(errorCode, root, bundleProfile);
 
@@ -409,6 +411,14 @@ uint8_t BundleParser::ParseModuleInfo(const cJSON *moduleObject, BundleProfile &
     // parse module description
     uint8_t errorCode = ParseModuleDesc(moduleObject, bundleProfile, bundleRes);
     CHECK_IS_TRUE((errorCode == ERR_OK), errorCode);
+    // The first ability takes precedence over the module when declaring srcLanguage.
+    const cJSON *abilities = ParseValue(moduleObject, PROFILE_KEY_MODULE_ABILITIES, nullptr);
+    const cJSON *firstAbility = cJSON_GetArrayItem(abilities, 0);
+    const char *srcLanguage = ParseValue(firstAbility, PROFILE_KEY_SRC_LANGUAGE);
+    if (srcLanguage == nullptr) {
+        srcLanguage = ParseValue(moduleObject, PROFILE_KEY_SRC_LANGUAGE);
+    }
+    bundleProfile.hasNativeLanguage = srcLanguage != nullptr && strcmp(srcLanguage, SRC_LANGUAGE_C) == 0;
     // parse deviceType
     errorCode = ParseDeviceType(moduleObject, bundleProfile);
     CHECK_IS_TRUE((errorCode == ERR_OK), errorCode);
@@ -437,6 +447,11 @@ uint8_t BundleParser::ParseModuleInfo(const cJSON *moduleObject, BundleProfile &
     // parse js config, if object is null or [], it means nativeApp, otherwise is js app
     object = ParseValue(moduleObject, PROFILE_KEY_JS, nullptr);
     bundleProfile.isNativeApp = ((object == nullptr) || (cJSON_IsArray(object) && cJSON_GetArraySize(object) == 0));
+    if (bundleProfile.hasNativeLanguage) {
+        bundleProfile.isNativeApp = true;
+    } else if (srcLanguage != nullptr && strcmp(srcLanguage, SRC_LANGUAGE_JS) == 0) {
+        bundleProfile.isNativeApp = false;
+    }
     // parse abilityInfo
     return ParseAbilityInfos(moduleObject, bundleProfile, bundleRes);
 }
@@ -468,12 +483,15 @@ uint8_t BundleParser::ParseDeviceType(const cJSON *moduleObject, BundleProfile &
     CHECK_IS_TRUE((cJSON_IsArray(object) && (cJSON_GetArraySize(object) <= DEVICE_TYPE_SIZE)),
         ERR_APPEXECFWK_INSTALL_FAILED_PARSE_DEVICETYPE_ERROR);
 
+    const char *deviceType = GetDeviceType();
     bool isMatched = false;
     cJSON *item = nullptr;
     int32_t i = 0;
     cJSON_ArrayForEach(item, object) {
         CHECK_IS_TRUE((item->type == cJSON_String), ERR_APPEXECFWK_INSTALL_FAILED_PARSE_DEVICETYPE_ERROR);
-        if (item->valuestring != nullptr && strcmp(item->valuestring, DEFAULT_DEVICE_TYPE) == 0) {
+        if (item->valuestring != nullptr && (strcmp(item->valuestring, DEFAULT_DEVICE_TYPE) == 0 ||
+            strcmp(item->valuestring, LITE_PANEL_DEVICE_TYPE) == 0 ||
+            (deviceType != nullptr && strcmp(item->valuestring, deviceType) == 0))) {
             isMatched = true;
         }
         bundleProfile.moduleInfo.deviceType[i++] = item->valuestring;
@@ -683,6 +701,18 @@ uint8_t BundleParser::ParsePerAbilityInfo(const cJSON *abilityObjectItem, Bundle
 
     errorCode = ParseAbilityDeviceCap(abilityObjectItem, bundleProfile.abilityInfos[index]);
     CHECK_IS_TRUE((errorCode == ERR_OK), errorCode);
+
+    if (bundleProfile.isInstalling && bundleProfile.hasNativeLanguage &&
+        cJSON_HasObjectItem(abilityObjectItem, PROFILE_KEY_MODULE_ABILITY_SRC_PATH)) {
+        const char *srcPath = ParseValue(abilityObjectItem, PROFILE_KEY_MODULE_ABILITY_SRC_PATH);
+        if (srcPath == nullptr || strstr(srcPath, "../") != nullptr) {
+            HILOG_ERROR(HILOG_MODULE_APP, "invalid srcPath for native app");
+            return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_SRC_PATH_ERROR;
+        }
+        if (!BundleUtil::EndWith(srcPath, BIN_FILE_SUFFIX)) {
+            HILOG_WARN(HILOG_MODULE_APP, "srcPath not ending with .bin for native app");
+        }
+    }
     return ERR_OK;
 }
 
@@ -737,6 +767,9 @@ uint8_t BundleParser::ParseAbilityDesc(const cJSON *abilityObject, BundleProfile
     if (BundleUtil::StartWith(bundleProfile.abilityInfos[index].description, DEFAULT_DESC_SETTING)) {
         int32_t descId = ParseValue(abilityObject, ABILITY_DES_ID, -1);
         if (descId < 0) {
+            if (bundleProfile.isNativeApp) {
+                return ERR_OK;
+            }
             HILOG_ERROR(HILOG_MODULE_APP, "get ability descriptionId fail!");
             return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_DESCRIPTION_ERROR;
         }
@@ -761,6 +794,10 @@ uint8_t BundleParser::ParseAbilityIcon(const cJSON *abilityObject, BundleProfile
     if (BundleUtil::StartWith(bundleProfile.abilityInfos[index].iconPath, DEFAULT_ICON_SETTING_BEGIN)) {
         int32_t iconId = ParseValue(abilityObject, ICON_ID, -1);
         if (iconId < 0) {
+            // Native profiles may omit the numeric icon ID and keep the icon reference in iconPath.
+            if (bundleProfile.isNativeApp) {
+                return ERR_OK;
+            }
             HILOG_ERROR(HILOG_MODULE_APP, "get ability iconId fail!");
             return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_ICONPATH_ERROR;
         }
@@ -781,6 +818,9 @@ uint8_t BundleParser::ParseAbilityLabel(const cJSON *abilityObject, BundleProfil
     if (BundleUtil::StartWith(bundleProfile.abilityInfos[index].label, DEFAULT_LABEL_SETTING)) {
         int32_t labelId = ParseValue(abilityObject, LABEL_ID, -1);
         if (labelId < 0) {
+            if (bundleProfile.isNativeApp) {
+                return ERR_OK;
+            }
             HILOG_ERROR(HILOG_MODULE_APP, "get ability labelId fail!");
             return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_LABEL_ERROR;
         }

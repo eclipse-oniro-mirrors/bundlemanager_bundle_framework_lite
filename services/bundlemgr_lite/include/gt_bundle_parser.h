@@ -37,6 +37,9 @@ private:
     static uint8_t ParseJsonInfo(const cJSON *appObject, const cJSON *configObject, const cJSON *moduleObject,
         BundleProfile &bundleProfile, BundleRes &bundleRes);
     static uint8_t CheckApiVersion(const cJSON *appObject, BundleProfile &bundleProfile);
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    static bool IsNativeApp(const cJSON *moduleObject, const cJSON *abilityObjects);
+#endif
     static uint8_t CheckApi10Version(int32_t compatibleApiVersion);
 #ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static BundleInfo *CreateBundleInfo(const char *path, const BundleProfile &bundleProfile,

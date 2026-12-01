@@ -234,10 +234,6 @@ uint8_t GtBundleParser::ParseJsonInfo(const cJSON *appObject, const cJSON *confi
         return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_KEEPALIVE_ERROR;
     }
     bundleProfile.isKeepAlive = (keepAliveObject == nullptr) ? false : cJSON_IsTrue(keepAliveObject);
-    // parse js config, if object is null or [], it means nativeApp, otherwise is js app
-    cJSON *jsObject = ParseValue(moduleObject, PROFILE_KEY_JS, nullptr);
-    bundleProfile.isNativeApp =
-        ((jsObject == nullptr) || (cJSON_IsArray(jsObject) && cJSON_GetArraySize(jsObject) == 0));
 #endif
 
     uint8_t errorCode = ParseModuleInfo(moduleObject, bundleProfile, bundleRes);
@@ -357,8 +353,33 @@ uint8_t GtBundleParser::ParseModuleInfo(const cJSON *moduleObject, BundleProfile
     if (abilityObjects->type != cJSON_Array || cJSON_GetArraySize(abilityObjects) == 0) {
         return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITIES_ERROR;
     }
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    bundleProfile.isNativeApp = IsNativeApp(moduleObject, abilityObjects);
+#endif
     return ParseAbilityInfo(abilityObjects, bundleProfile, bundleRes);
 }
+
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+bool GtBundleParser::IsNativeApp(const cJSON *moduleObject, const cJSON *abilityObjects)
+{
+    const cJSON *firstAbility = cJSON_GetArrayItem(abilityObjects, 0);
+    const char *srcLanguage = ParseValue(firstAbility, PROFILE_KEY_SRC_LANGUAGE);
+    if (srcLanguage == nullptr) {
+        srcLanguage = ParseValue(moduleObject, PROFILE_KEY_SRC_LANGUAGE);
+    }
+    if (srcLanguage != nullptr) {
+        if (strcmp(srcLanguage, SRC_LANGUAGE_C) == 0) {
+            return true;
+        }
+        if (strcmp(srcLanguage, SRC_LANGUAGE_JS) == 0) {
+            return false;
+        }
+    }
+    // Older profiles use an absent or empty js array to identify a Native app.
+    const cJSON *jsObject = ParseValue(moduleObject, PROFILE_KEY_JS, nullptr);
+    return jsObject == nullptr || (cJSON_IsArray(jsObject) && cJSON_GetArraySize(jsObject) == 0);
+}
+#endif
 
 uint8_t GtBundleParser::ParseAbilityInfo(const cJSON *abilityInfoObjects, BundleProfile &bundleProfile,
     BundleRes &bundleRes)
