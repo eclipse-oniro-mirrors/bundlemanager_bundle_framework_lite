@@ -67,5 +67,4 @@ executable("bm") {
   ]
 
   defines = [ "OHOS_APPEXECFWK_BMS_BUNDLEMANAGER" ]
-  output_dir = "$root_out_dir/dev_tools"
 }
