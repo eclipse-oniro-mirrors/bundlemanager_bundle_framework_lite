@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -22,19 +22,25 @@
 namespace OHOS {
 class GtBundleExtractor {
 public:
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static uint8_t ExtractHap(const char *codePath, const char *bundleName, int32_t fp, uint32_t totalFileSize,
         uint8_t bundleStyle);
+#endif
     static char *ExtractHapProfile(int32_t fp, uint32_t totalFileSize);
     static uint8_t ExtractBundleParam(const char *path, int32_t &fpStart, char **bundleName);
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static uint8_t ExtractInstallMsg(const char *path, char **bundleName, char **label, char **smallIconPath,
         char **bigIconPath, uint8_t &actionService);
     static uint8_t ParseBundleInfoGetActionService(const char *bundleName);
+#endif
 
 private:
     static uint8_t ExtractFileDataPos(int32_t fp, uint64_t &filePos);
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static bool ExtractResourceFile(const char *path, int32_t fp, uint32_t totalFileSize);
     static uint8_t FindSkillService(AbilityInfo *abilityInfo);
     static uint8_t CompareStringArray(char *actions[], int count);
+#endif
 };
 } // namespace OHOS
 #endif // OHOS_GT_BUNDLE_EXTRACTOR_H

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -37,7 +37,8 @@ enum BmsCmd {
     REMOVE_INSTALL_DIRECTORY, // clear app data path and code path
     BDS_CMD_END,
     REGISTER_CALLBACK,    // register bundle_daemon callback
-    BDS_CALLBACK          // callback message
+    BDS_CALLBACK,         // callback message
+    EXTRACT_BIN_HAP       // extract bin file to code path
 };
 
 #ifdef __cplusplus

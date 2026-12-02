@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -108,11 +108,11 @@ const char PROFILE_KEY_MODULE_ABILITY_LAUNCHTYPE[] = "launchType";
 const char PROFILE_KEY_MODULE_ABILITY_VISIBLE[] = "visible";
 const char PROFILE_KEY_MODULE_ABILITY_DEVICE_CAP[] = "deviceCapability";
 const char PROFILE_KEY_MODULE_ABILITY_SRC_PATH[] = "srcPath";
-// js config
-const char PROFILE_KEY_JS[] = "js";
 const char PROFILE_KEY_SRC_LANGUAGE[] = "srcLanguage";
 const char SRC_LANGUAGE_C[] = "c";
 const char SRC_LANGUAGE_JS[] = "js";
+// js config
+const char PROFILE_KEY_JS[] = "js";
 
 const char PROFILE_KEY_REQPERMISSIONS[] = "reqPermissions";
 const char PROFILE_KEY_REQPERMISSIONS_NAME[] = "name";
@@ -127,9 +127,20 @@ const char GRANTTIME_ALWAYS[] = "always";
 // shared lib path
 const char SHARED_LIB_NAME[] = "shared_libs";
 const char SHARED_LIB_PATH[] = "/storage/app/libs";
+// bin file format constants and asset paths, shared by gt files on both small and mini systems
+const uint8_t MAGIC_NUMBER_LEN = 1;
+const uint8_t INT_LENGTH = 4;
+const uint8_t LONG_LENGTH = 8;
+const uint16_t READ_SIZE = 1024 * 4;
+const uint16_t MAX_INT = 256;
+const char ASSET_JS_PATH[] = "/assets/js/default";
+const char NEW_ASSET_JS_PATH[] = "/assets/js/MainAbility";
+const char ASSET_PATH[] = "/assets/js/";
+const char DEFAULT_ICON_SETTING[] = "$media:icon";
 
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 const char DEFAULT_DEVICE_TYPE[] = "smartVision";
+const char LITE_PANEL_DEVICE_TYPE[] = "litePanel";
 const char INSTALL_PATH[] = "/storage/app/run";
 const char DATA_PATH[] = "/storage/app/data";
 const char JSON_PATH[] = "/storage/app/etc/bundles/";
@@ -154,18 +165,6 @@ const char PROFILE_KEY_UID_AND_GID[] = "uid_and_gid";
 
 const uint8_t MAX_VERSION_NAME_LEN = 127;
 const uint16_t MAX_LABLE_LEN = 255;
-// GT (.bin) format constants (shared with mini system for cross-format install)
-const uint16_t READ_SIZE = 1024 * 4;
-const uint8_t MAGIC_NUMBER_LEN = 1;
-const uint8_t INT_LENGTH = 4;
-const uint8_t LONG_LENGTH = 8;
-const uint16_t MAX_INT = 256;
-const char ASSET_JS_PATH[] = "/assets/js/default";
-const char NEW_ASSET_JS_PATH[] = "/assets/js/MainAbility";
-const char ASSET_PATH[] = "/assets/js/";
-const char ICON_NAME[] = "/icon.bin";
-const char SMALL_ICON_NAME[] = "/icon_small.bin";
-const char DEFAULT_ICON_SETTING[] = "$media:icon";
 #else
 const char DEFAULT_DEVICE_TYPE[] = "fitnessWatch";
 const char INSTALL_PATH[] = "user/ace/run";
@@ -178,23 +177,14 @@ const char JSON_PATH[] = "user/ace/etc/bundles/";
 const char JSON_PATH_NO_SLASH_END[] = "user/ace/etc/bundles";
 // store bundle permissions for IAM
 const char PERMISSIONS_PATH[] = "user/ace/etc/permissions";
-const char ASSET_JS_PATH[] = "/assets/js/default";
-const char NEW_ASSET_JS_PATH[] = "/assets/js/MainAbility";
-const char ASSET_PATH[] = "/assets/js/";
 const char ICON_NAME[] = "/icon.bin";
 const char SMALL_ICON_NAME[] = "/icon_small.bin";
 const char ICON_PNG_NAME[] = "/icon.png.bin";
 const char SMALL_ICON_PNG_NAME[] = "/icon_small.png.bin";
-const char DEFAULT_ICON_SETTING[] = "$media:icon";
 const char INSTALL_FILE_SUFFIX[] = ".bin";
 const char TMP_RESOURCE_DIR[] = "user/ace/run/tmpResource";
 const char RESOURCES_RAW_FILE[] = "/resources/rawfile";
 const char RAW_FILE[] = "/rawfile";
-const uint16_t READ_SIZE = 1024 * 4;
-const uint8_t MAGIC_NUMBER_LEN = 1;
-const uint8_t INT_LENGTH = 4;
-const uint8_t LONG_LENGTH = 8;
-const uint16_t MAX_INT = 256;
 const uint8_t MAX_VERSION_NAME_LEN = 20;
 const uint8_t MAX_LABLE_LEN = 30;
 const uint8_t MAX_THIRD_BUNDLE_NUMBER = 45;
@@ -251,6 +241,10 @@ struct BundleProfile {
 #if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
     bool isKeepAlive;
     bool isNativeApp;
+#endif
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+    bool hasNativeLanguage = false;
+    bool isInstalling = false;
 #endif
     char *bundleName;
     char *vendor;

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -34,6 +34,7 @@ public:
     }
     bool Initialize();
     int32_t ExtractHap(const char *hapFile, const char *codePath);
+    int32_t ExtractBinHap(const char *binFile, const char *codePath);
     int32_t RenameFile(const char *oldFile, const char *newFile);
     int32_t CreatePermissionDir();
     int32_t CreateDataDirectory(const char *dataPath, int32_t uid, int32_t gid, bool isChown);

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -24,6 +24,27 @@
 #include "bundle_log.h"
 
 namespace OHOS {
+namespace {
+constexpr mode_t NATIVE_EXECUTABLE_MODE = 0755;
+
+bool IsNativeExecutable(const std::string &fileName)
+{
+    const std::string libsPrefix = "libs/";
+    const std::string extension = ".bin";
+    if (fileName.compare(0, libsPrefix.size(), libsPrefix) != 0) {
+        return false;
+    }
+    const auto abiEnd = fileName.find('/', libsPrefix.size());
+    if (abiEnd == std::string::npos || abiEnd == libsPrefix.size()) {
+        return false;
+    }
+    const auto nameStart = abiEnd + 1;
+    return fileName.size() - nameStart > extension.size() &&
+        fileName.find('/', nameStart) == std::string::npos &&
+        fileName.compare(fileName.size() - extension.size(), extension.size(), extension) == 0;
+}
+} // namespace
+
 ExtractorUtil::ExtractorUtil(const std::string &filePath) : zipFile_(filePath) {}
 
 ExtractorUtil::~ExtractorUtil() {}
@@ -70,6 +91,12 @@ bool ExtractorUtil::ExtractFileToPath(const std::string &filePath, const std::st
     int fd = open(filePath.c_str(), O_RDWR, S_IRUSR | S_IWUSR);
     if (fd < 0) {
         HILOG_ERROR(HILOG_MODULE_APP, "ExtractFileToPath open fail");
+        return false;
+    }
+    if (IsNativeExecutable(fileName) && fchmod(fd, NATIVE_EXECUTABLE_MODE) != 0) {
+        HILOG_ERROR(HILOG_MODULE_APP, "ExtractFileToPath set native executable permission fail");
+        close(fd);
+        remove(filePath.c_str());
         return false;
     }
     fsync(fd);

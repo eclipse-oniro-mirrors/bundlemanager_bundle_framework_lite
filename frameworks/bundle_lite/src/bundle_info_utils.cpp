@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -61,11 +61,13 @@ void BundleInfoUtils::CopyBundleInfo(int32_t flags, BundleInfo *des, BundleInfo 
     des->compatibleApi = src.compatibleApi;
     des->targetApi = src.targetApi;
     SetBundleInfoAppId(des, src.appId);
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
     des->isKeepAlive = src.isKeepAlive;
     des->isNativeApp = src.isNativeApp;
     des->uid = src.uid;
     des->gid = src.gid;
+#endif
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     if (flags == GET_BUNDLE_WITH_ABILITIES) {
         SetBundleInfoAbilityInfos(des, src.abilityInfos, src.numOfAbility);
     } else {
@@ -105,11 +107,13 @@ void BundleInfoUtils::CopyBundleInfoNoReplication(int32_t flags, BundleInfo *des
     des->compatibleApi = src.compatibleApi;
     des->targetApi = src.targetApi;
     des->appId = src.appId;
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
     des->isKeepAlive = src.isKeepAlive;
     des->isNativeApp = src.isNativeApp;
     des->uid = src.uid;
     des->gid = src.gid;
+#endif
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     if (flags == GET_BUNDLE_WITH_ABILITIES) {
         SetBundleInfoAbilityInfos(des, src.abilityInfos, src.numOfAbility);
     } else {

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -39,7 +39,7 @@ BundleMap::BundleMap()
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     pthread_mutex_init(&g_bundleListMutex, nullptr);
 #else
-    g_bundleListMutex = osMutexNew(reinterpret_cast<osMutexAttr_t *>(NULL));
+    g_bundleListMutex = osMutexNew(nullptr);
 #endif
     bundleInfos_ = new (std::nothrow) List<BundleInfo *>();
 }
@@ -135,6 +135,7 @@ void BundleMap::GetCopyBundleInfo(uint32_t flags, const BundleInfo *bundleInfo, 
     if (bundleInfo == nullptr) {
         return;
     }
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     newBundleInfo.isSystemApp = bundleInfo->isSystemApp;
     newBundleInfo.versionCode = bundleInfo->versionCode;
     newBundleInfo.bundleName = bundleInfo->bundleName;
@@ -149,7 +150,6 @@ void BundleMap::GetCopyBundleInfo(uint32_t flags, const BundleInfo *bundleInfo, 
     newBundleInfo.moduleInfos = bundleInfo->moduleInfos;
     newBundleInfo.numOfModule = bundleInfo->numOfModule;
     newBundleInfo.appId = bundleInfo->appId;
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     newBundleInfo.isKeepAlive = bundleInfo->isKeepAlive;
     newBundleInfo.isNativeApp = bundleInfo->isNativeApp;
     newBundleInfo.uid = bundleInfo->uid;
@@ -162,12 +162,7 @@ void BundleMap::GetCopyBundleInfo(uint32_t flags, const BundleInfo *bundleInfo, 
         newBundleInfo.numOfAbility = 0;
     }
 #else
-    newBundleInfo.smallIconPath = bundleInfo->smallIconPath;
-    if (flags == GET_BUNDLE_WITH_ABILITIES) {
-        newBundleInfo.abilityInfo = bundleInfo->abilityInfo;
-    } else {
-        newBundleInfo.abilityInfo = nullptr;
-    }
+    BundleInfoUtils::CopyBundleInfo(static_cast<int32_t>(flags), &newBundleInfo, *bundleInfo);
 #endif
 }
 

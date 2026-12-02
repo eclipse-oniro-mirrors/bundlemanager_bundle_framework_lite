@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -127,6 +127,8 @@ int32_t BundleDaemon::Invoke(IServerProxy *iProxy, int32_t funcId, void *origin,
     int32_t ret = EC_COMMU;
     if (funcId >= EXTRACT_HAP && funcId < BDS_CMD_END) {
         ret = (BundleDaemon::invokeFuncs[funcId])(req);
+    } else if (funcId == EXTRACT_BIN_HAP) {
+        ret = ExtractBinHapInvoke(req);
     }
 #ifdef __LINUX__
     WriteInt32(reply, ret);
@@ -172,6 +174,17 @@ int32_t BundleDaemon::ExtractHapInvoke(IpcIo *req)
         return ret;
     }
     return BundleDaemon::GetInstance().handler_.ExtractHap(hapPath.c_str(), codePath.c_str());
+}
+
+int32_t BundleDaemon::ExtractBinHapInvoke(IpcIo *req)
+{
+    std::string binPath = "";
+    std::string codePath = "";
+    int32_t ret = ObtainStringFromIpc(req, binPath, codePath);
+    if (ret != EC_SUCCESS) {
+        return ret;
+    }
+    return BundleDaemon::GetInstance().handler_.ExtractBinHap(binPath.c_str(), codePath.c_str());
 }
 
 int32_t BundleDaemon::RenameFileInvoke(IpcIo *req)

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -46,6 +46,7 @@ private:
 
     static int32_t RegisterCallbackInvoke(IpcIo *req);
     static int32_t ExtractHapInvoke(IpcIo *req);
+    static int32_t ExtractBinHapInvoke(IpcIo *req);
     static int32_t RenameFileInvoke(IpcIo *req);
     static int32_t CreatePermissionInvoke(IpcIo *req);
     static int32_t CreateDataDirectoryInvoke(IpcIo *req);

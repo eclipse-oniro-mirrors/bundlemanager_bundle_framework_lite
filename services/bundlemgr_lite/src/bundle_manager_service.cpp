@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -39,6 +39,7 @@ extern "C" {
 #include "bundle_message_id.h"
 #include "bundle_parser.h"
 #include "bundle_util.h"
+#include "gt_bundle_extractor.h"
 #include "ipc_skeleton.h"
 #include "rpc_errno.h"
 #include "bundle_log.h"
@@ -300,7 +301,18 @@ void ManagerService::InstallThirdBundle(const char *path, const SvcIdentity &svc
     }
     char *bundleName = nullptr;
     int32_t versionCode = -1;
-    int8_t ret = BundleParser::ParseBundleParam(path, &bundleName, versionCode);
+    int8_t ret = 0;
+    if (BundleInstaller::IsBinFormat(path)) {
+        // .bin format uses mini system pack, get bundleName from bin file header
+        int32_t fp = -1;
+        ret = GtBundleExtractor::ExtractBundleParam(path, fp, &bundleName);
+        if (fp >= 0) {
+            close(fp);
+        }
+        // versionCode is parsed again by installer internally
+    } else {
+        ret = BundleParser::ParseBundleParam(path, &bundleName, versionCode);
+    }
     if (ret != ERR_OK) {
         InnerSelfTransact(INSTALL_CALLBACK, ret, svc);
         AdapterFree(bundleName);
@@ -750,6 +762,9 @@ void ManagerService::ScanSharedLibPath()
         return;
     }
     for (int32_t index = 0; index < len; ++index) {
+        if (!(bundleInfos + index)->isSystemApp) {
+            continue;
+        }
         std::string path = (bundleInfos + index)->codePath;
         path = path + PATH_SEPARATOR + (bundleInfos + index)->moduleInfos[0].moduleName + PATH_SEPARATOR +
                SHARED_LIB_NAME;
