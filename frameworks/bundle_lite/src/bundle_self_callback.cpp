@@ -50,21 +50,19 @@ int32_t BundleSelfCallback::Callback(uint32_t code, IpcIo* data, IpcIo* reply, M
         HILOG_ERROR(HILOG_MODULE_APP, "BundleSelfCallback data is nullptr");
         return ERR_APPEXECFWK_OBJECT_NULL;
     }
-    InstallerCallback installerCallback = GetInstance().GetCallback();
+    int32_t readCode;
+    if ((code != INSTALL_CALLBACK && code != UNINSTALL_CALLBACK) || !ReadInt32(data, &readCode)) {
+        return ERR_APPEXECFWK_CALLBACK_GET_ERROR_INSTALLTYPE;
+    }
+    InstallerCallback installerCallback = GetInstance().TakeCallback();
     if (installerCallback == nullptr) {
         return ERR_APPEXECFWK_OBJECT_NULL;
     }
-    int32_t readCode;
-    ReadInt32(data, &readCode);
     auto resultCode = static_cast<uint8_t>(readCode);
     if (code == INSTALL_CALLBACK) {
         return InnerCallback(INSTALL_SUCCESS, resultCode, installerCallback);
     }
-    if (code == UNINSTALL_CALLBACK) {
-        return InnerCallback(UNINSTALL_SUCCESS, resultCode, installerCallback);
-    }
-    HILOG_ERROR(HILOG_MODULE_APP, "BundleSelfCallback get error install type");
-    return ERR_APPEXECFWK_CALLBACK_GET_ERROR_INSTALLTYPE;
+    return InnerCallback(UNINSTALL_SUCCESS, resultCode, installerCallback);
 }
 
 int32 BundleSelfCallback::GenerateLocalServiceId()
@@ -84,9 +82,10 @@ int32 BundleSelfCallback::GenerateLocalServiceId()
     return ERR_OK;
 }
 
-const SvcIdentity *BundleSelfCallback::RegisterBundleSelfCallback(InstallerCallback &installerCallback)
+const SvcIdentity *BundleSelfCallback::RegisterBundleSelfCallback(InstallerCallback installerCallback, uint64_t &ticket)
 {
-    if (installerCallback == nullptr) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (installerCallback == nullptr || installerCallback_ != nullptr) {
         return nullptr;
     }
     if (svcIdentity_ == nullptr) {
@@ -95,12 +94,24 @@ const SvcIdentity *BundleSelfCallback::RegisterBundleSelfCallback(InstallerCallb
             return nullptr;
         }
     }
+    ticket = ++ticket_;
     installerCallback_ = installerCallback;
     return svcIdentity_;
 }
 
-const InstallerCallback BundleSelfCallback::GetCallback()
+void BundleSelfCallback::Cancel(uint64_t ticket)
 {
-    return installerCallback_;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (ticket == ticket_) {
+        installerCallback_ = nullptr;
+    }
+}
+
+InstallerCallback BundleSelfCallback::TakeCallback()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto callback = installerCallback_;
+    installerCallback_ = nullptr;
+    return callback;
 }
 } // namespace

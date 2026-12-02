@@ -53,11 +53,11 @@ public:
     static bool CheckBundleJsonIsValid(const char *bundleName, char **codePath, char **appId, int32_t &versionCode);
     static char *Strscat(char *str[], uint32_t len);
     static void CreateRandStr(char *str, uint32_t len);
+    static bool MkDirs(const char *dir);
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static cJSON *ConvertUidAndGidToJson(const InstallRecord &installRecord);
     static bool DeleteUidInfoFromJson(const char *bundleName);
 #else
-    static bool MkDirs(const char *dir);
     static bool RemoveDir(const char *dir);
     static bool RenameDir(const char *oldDir, const char *newDir);
     static bool RenameFile(const char *oldFile, const char *newFile);
@@ -68,12 +68,12 @@ private:
     BundleUtil() = default;
     ~BundleUtil() = default;
 
+    static char *GetRootDir(const char *dir, int32_t index);
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static cJSON *ObtainUidAndGidJson(bool flag);
     static bool AddUidAndGidInfo(const InstallRecord &installRecord, cJSON *size, cJSON *uids);
     static bool DeleteInnerUidInfoFromUidArray(const char *bundleName, cJSON *size, cJSON *uids);
 #else
-    static char *GetRootDir(const char *dir, int32_t index);
     static bool CheckDirIsEmpty(const char *dir, List<char *>* list);
 #endif
 }; // namespace OHOS

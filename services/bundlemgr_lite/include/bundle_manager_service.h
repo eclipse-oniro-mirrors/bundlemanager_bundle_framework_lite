@@ -57,6 +57,7 @@ public:
     bool IsDebugMode() const;
     bool HasSystemCapability(const char *bundleName);
     uint8_t GetSystemAvailableCapabilities(char syscap[][MAX_SYSCAP_NAME_LEN], int32_t *len);
+    void ScanSharedLibPath();
 #ifdef OHOS_DEBUG
     uint8_t SetSignMode(bool enable);
     bool IsSignMode() const;
@@ -66,7 +67,6 @@ private:
     ~ManagerService();
 
     void ScanPackages();
-    void ScanSharedLibPath();
     void ScanAppDir(const char *appDir, const cJSON *uninstallRecord, uint8_t scanFlag);
     void InstallAllSystemBundle(int32_t scanFlag);
     void InstallSystemBundle(const char *fileDir, const char *fileName);

@@ -110,6 +110,9 @@ const char PROFILE_KEY_MODULE_ABILITY_DEVICE_CAP[] = "deviceCapability";
 const char PROFILE_KEY_MODULE_ABILITY_SRC_PATH[] = "srcPath";
 // js config
 const char PROFILE_KEY_JS[] = "js";
+const char PROFILE_KEY_SRC_LANGUAGE[] = "srcLanguage";
+const char SRC_LANGUAGE_C[] = "c";
+const char SRC_LANGUAGE_JS[] = "js";
 
 const char PROFILE_KEY_REQPERMISSIONS[] = "reqPermissions";
 const char PROFILE_KEY_REQPERMISSIONS_NAME[] = "name";
@@ -138,6 +141,7 @@ const char UNINSTALL_THIRD_SYSTEM_BUNDLE_JSON[] = "/storage/app/etc/uninstalled_
 const char THIRD_SYSTEM_BUNDLE_JSON[] = "/storage/app/etc/third_system_bundle.json";
 const char UID_GID_MAP[] = "uid_gid_map";
 const char INSTALL_FILE_SUFFIX[] = ".hap";
+const char BIN_FILE_SUFFIX[] = ".bin";
 // uid and gid
 const int8_t INVALID_UID = -1;
 const int8_t INVALID_GID = -1;
@@ -150,6 +154,18 @@ const char PROFILE_KEY_UID_AND_GID[] = "uid_and_gid";
 
 const uint8_t MAX_VERSION_NAME_LEN = 127;
 const uint16_t MAX_LABLE_LEN = 255;
+// GT (.bin) format constants (shared with mini system for cross-format install)
+const uint16_t READ_SIZE = 1024 * 4;
+const uint8_t MAGIC_NUMBER_LEN = 1;
+const uint8_t INT_LENGTH = 4;
+const uint8_t LONG_LENGTH = 8;
+const uint16_t MAX_INT = 256;
+const char ASSET_JS_PATH[] = "/assets/js/default";
+const char NEW_ASSET_JS_PATH[] = "/assets/js/MainAbility";
+const char ASSET_PATH[] = "/assets/js/";
+const char ICON_NAME[] = "/icon.bin";
+const char SMALL_ICON_NAME[] = "/icon_small.bin";
+const char DEFAULT_ICON_SETTING[] = "$media:icon";
 #else
 const char DEFAULT_DEVICE_TYPE[] = "fitnessWatch";
 const char INSTALL_PATH[] = "user/ace/run";
@@ -232,7 +248,7 @@ struct BundleRes {
 };
 
 struct BundleProfile {
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
     bool isKeepAlive;
     bool isNativeApp;
 #endif

@@ -16,7 +16,7 @@
 #ifndef OHOS_BUNDLE_SELF_CALLBACK_H
 #define OHOS_BUNDLE_SELF_CALLBACK_H
 
-#include <algorithm>
+#include <mutex>
 #include <vector>
 
 #include "appexecfwk_errors.h"
@@ -33,9 +33,12 @@ public:
         return instance;
     }
     ~BundleSelfCallback();
-    const SvcIdentity *RegisterBundleSelfCallback(InstallerCallback &installerCallback);
-    const InstallerCallback GetCallback();
+    const SvcIdentity *RegisterBundleSelfCallback(InstallerCallback installerCallback, uint64_t &ticket);
+    void Cancel(uint64_t ticket);
 private:
+    InstallerCallback TakeCallback();
+    std::mutex mutex_;
+    uint64_t ticket_ = 0;
     BundleSelfCallback() = default;
     static int32_t Callback(uint32_t code, IpcIo *data, IpcIo *reply, MessageOption option);
     int32_t GenerateLocalServiceId();

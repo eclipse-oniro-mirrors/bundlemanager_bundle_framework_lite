@@ -22,6 +22,10 @@
 #define EXTERNC
 #endif
 
+#include <stddef.h>
+
+static const size_t MAX_UI_MALLOC_SIZE = 4096;
+
 #ifndef __LITEOS_M__
 // memory operator define
 #include <stdlib.h>
@@ -43,6 +47,33 @@
 #define MutexAcquire(a, b) pthread_mutex_lock(a)
 #define MutexRelease(a) pthread_mutex_unlock(a)
 
+// Aliases for GT bundle extractor compatibility (mini .bin format parsing)
+static inline void *UI_Malloc(size_t size)
+{
+    if (size == 0 || size > MAX_UI_MALLOC_SIZE) {
+        return nullptr;
+    }
+    return malloc(size);
+}
+
+#define UI_Free(a) \
+    do { \
+        if ((a) != nullptr) { \
+            (void) free((void *)(a)); \
+            a = nullptr; \
+        } \
+    } while (0)
+#define Free(a) \
+    do { \
+        if ((a) != nullptr) { \
+            (void) free((void *)(a)); \
+            a = nullptr; \
+        } \
+    } while (0)
+#define RecordAbiityInfoEvt(code1)
+#define SvrFree AdapterFree
+#define SvrMalloc AdapterMalloc
+
 #else // __LITEOS_M__
 #include "stdint.h"
 #include "ohos_mem_pool.h"
@@ -58,7 +89,14 @@ const unsigned int RETRY_TIMES = 10;
         } \
     } while (0)
 
-#define UI_Malloc(a) OhosMalloc(MEM_TYPE_APPFMK, a)
+static inline void *UI_Malloc(size_t size)
+{
+    if (size == 0 || size > MAX_UI_MALLOC_SIZE) {
+        return nullptr;
+    }
+    return OhosMalloc(MEM_TYPE_APPFMK, size);
+}
+
 #define UI_Free(a) \
     do { \
         if (a != nullptr) { \
