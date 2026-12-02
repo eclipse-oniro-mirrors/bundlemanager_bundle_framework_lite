@@ -67,4 +67,11 @@ executable("bm") {
   ]
 
   defines = [ "OHOS_APPEXECFWK_BMS_BUNDLEMANAGER" ]
+
+  # The lite toolchain appends bin to output_dir, so leaving it unset puts bm
+  # into $root_out_dir/bin. Keep the historical dev_tools location unless the
+  # product enables bundle_framework_lite_bm_install_to_bin.
+  if (!bundle_framework_lite_bm_install_to_bin) {
+    output_dir = "$root_out_dir/dev_tools"
+  }
 }
