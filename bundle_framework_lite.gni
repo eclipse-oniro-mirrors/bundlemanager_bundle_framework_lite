@@ -28,4 +28,9 @@ declare_args() {
   bundle_framework_lite_enable_ohos_bundle_manager_service_permission = false
   bundle_framework_lite_enable_ohos_bundle_manager_service_parse_metadata =
       false
+
+  # Default false: bm stays in dev_tools as before, so the placement of debug
+  # tools in L0 images is unchanged. Products that need the bm command on
+  # device enable this flag and get bm packed into /bin.
+  bundle_framework_lite_bm_install_to_bin = false
 }
