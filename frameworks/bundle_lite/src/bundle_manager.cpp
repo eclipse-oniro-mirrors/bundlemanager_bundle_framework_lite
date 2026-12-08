@@ -642,6 +642,7 @@ static uint8_t ObtainBundleInfos(BasicInfo basicInfo, BundleInfo **bundleInfos, 
     }
 
     ResultOfGetBundleInfos resultOfGetBundleInfos;
+    resultOfGetBundleInfos.resultCode = ERR_OK;
     resultOfGetBundleInfos.length = 0;
     resultOfGetBundleInfos.bundleInfo = nullptr;
     int32_t ret = bmsClient->Invoke(bmsClient, GET_BUNDLE_INFO_LENGTH, ipcIo, &resultOfGetBundleInfos, Notify);
