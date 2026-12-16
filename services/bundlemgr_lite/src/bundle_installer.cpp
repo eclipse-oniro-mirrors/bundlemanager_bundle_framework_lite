@@ -103,6 +103,101 @@ uint8_t BundleInstaller::GetHapType(const char *path)
     return hapType;
 }
 
+#ifdef _BMS_HAP_CLEANUP_
+static void CleanupHapFile(const char *realPath)
+{
+    if (realPath == nullptr) {
+        return;
+    }
+    struct stat st = {};
+    if (stat(realPath, &st) != 0 || !S_ISREG(st.st_mode)) {
+        return;
+    }
+    if (!BundleUtil::StartWith(realPath, "/storage/") &&
+        !BundleUtil::StartWith(realPath, "/sdcard/") &&
+        !BundleUtil::StartWith(realPath, "/userdata/")) {
+        return;
+    }
+    if (unlink(realPath) == 0) {
+        HILOG_INFO(HILOG_MODULE_APP, "hap cleanup: deleted %s", realPath);
+    } else {
+        HILOG_WARN(HILOG_MODULE_APP, "hap cleanup: failed %s (errno=%d)", realPath, errno);
+    }
+}
+
+uint8_t BundleInstaller::BackupAndRenameRecords(const InstallRecord &installRecord, const char *randStr)
+{
+    std::string uidTmpJsonPath = std::string(JSON_PATH) + UID_GID_MAP + randStr + JSON_SUFFIX;
+    if (!BackUpUidAndGidInfo(installRecord, uidTmpJsonPath.c_str())) {
+        HILOG_ERROR(HILOG_MODULE_APP, "backup uid and gid info fail!");
+        BundleInfo *bundleInfo = ManagerService::GetInstance().QueryBundleInfo(installRecord.bundleName);
+        CLEAR_INSTALL_ENV(bundleInfo);
+        return ERR_APPEXECFWK_INSTALL_FAILED_UID_AND_GID_BACKUP_ERROR;
+    }
+    if (!RenameJsonFile(UID_GID_MAP, randStr) || !RenameJsonFile(installRecord.bundleName, randStr)) {
+        HILOG_ERROR(HILOG_MODULE_APP, "rename uid_gid_map json or record json fail!");
+        BundleInfo *bundleInfo = ManagerService::GetInstance().QueryBundleInfo(installRecord.bundleName);
+        CLEAR_INSTALL_ENV(bundleInfo);
+        return ERR_APPEXECFWK_INSTALL_FAILED_RENAME_FILE_ERROR;
+    }
+    return ERR_OK;
+}
+
+uint8_t BundleInstaller::Install(const char *path, const InstallParam &installParam)
+{
+    if (path == nullptr || installParam.installLocation < INSTALL_LOCATION_INTERNAL_ONLY ||
+        installParam.installLocation > INSTALL_LOCATION_PREFER_EXTERNAL) {
+        return ERR_APPEXECFWK_INSTALL_FAILED_PARAM_ERROR;
+    }
+
+    char randStr[RAND_NUM] = { 0 };
+    BundleUtil::CreateRandStr(randStr, RAND_NUM);
+    if (strlen(randStr) == 0) {
+        HILOG_ERROR(HILOG_MODULE_APP, "create random str fail!");
+        return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
+    }
+
+    if (strlen(path) > PATH_MAX) {
+        return ERR_APPEXECFWK_INSTALL_FAILED_FILE_PATH_INVALID;
+    }
+
+    char realPath[PATH_MAX + 1] = { 0 };
+    if (realpath(path, realPath) == nullptr) {
+        return ERR_APPEXECFWK_INSTALL_FAILED_FILE_PATH_INVALID;
+    }
+
+    // set codeDirPath_ and dataDirPath_ according to hap path
+    uint8_t hapType = GetHapType(realPath);
+    ModifyInstallDirByHapType(installParam, hapType);
+
+    InstallRecord installRecord = {
+        .bundleName = nullptr, .codePath = nullptr, .appId = nullptr, .versionCode = -1, .uid = INVALID_UID,
+        .gid = INVALID_GID
+    };
+
+    uint8_t errorCode = ProcessBundleInstall(realPath, randStr, installRecord, hapType);
+    if (errorCode != ERR_OK) {
+        ManagerService::GetInstance().RecycleUid(installRecord.bundleName);
+        return errorCode;
+    }
+
+    errorCode = BackupAndRenameRecords(installRecord, randStr);
+    if (errorCode != ERR_OK) {
+        return errorCode;
+    }
+
+    // if third system bundle, it need to record bundleName in THIRD_SYSTEM_BUNDLE_JSON
+    if (hapType == THIRD_SYSTEM_APP_FLAG && !CheckIsThirdSystemBundle(installRecord.bundleName)) {
+        RecordThirdSystemBundle(installRecord.bundleName, THIRD_SYSTEM_BUNDLE_JSON);
+    }
+
+    RestoreInstallEnv(installParam);
+
+    CleanupHapFile(realPath);
+
+    return ERR_OK;
+}
+#else
 uint8_t BundleInstaller::Install(const char *path, const InstallParam &installParam)
 {
     if (path == nullptr || installParam.installLocation < INSTALL_LOCATION_INTERNAL_ONLY ||
@@ -164,6 +259,7 @@ uint8_t BundleInstaller::Install(const char *path, const InstallParam &installPa
     RestoreInstallEnv(installParam);
     return ERR_OK;
 }
+#endif
 
 uint8_t BundleInstaller::ProcessBundleInstall(const std::string &path, const char *randStr,
     InstallRecord &installRecord, uint8_t hapType)

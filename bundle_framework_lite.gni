@@ -28,4 +28,6 @@ declare_args() {
   bundle_framework_lite_enable_ohos_bundle_manager_service_permission = false
   bundle_framework_lite_enable_ohos_bundle_manager_service_parse_metadata =
       false
+  bundle_framework_lite_enable_resource_symlink = false
+  bundle_framework_lite_enable_hap_cleanup = false
 }
