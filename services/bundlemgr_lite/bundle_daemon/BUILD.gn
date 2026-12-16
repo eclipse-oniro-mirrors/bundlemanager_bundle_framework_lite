@@ -39,6 +39,10 @@ executable("bundle_daemon") {
   ]
   cflags_cc = cflags
 
+  if (bundle_framework_lite_enable_resource_symlink == true) {
+    defines = [ "_BMS_RESOURCE_SYMLINK_" ]
+  }
+
   ldflags = [
     "-lstdc++",
     "-Wl,-Map=bundle_daemon_tool.map",
