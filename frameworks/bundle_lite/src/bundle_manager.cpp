@@ -636,6 +636,8 @@ static uint8_t ObtainBundleInfos(BasicInfo basicInfo, BundleInfo **bundleInfos, 
     ResultOfGetBundleInfos resultOfGetBundleInfos;
     resultOfGetBundleInfos.length = 0;
     resultOfGetBundleInfos.bundleInfo = nullptr;
+    /* Notify() only fills length on success and leaves resultCode untouched, so init it here. */
+    resultOfGetBundleInfos.resultCode = ERR_OK;
     int32_t ret = bmsClient->Invoke(bmsClient, GET_BUNDLE_INFO_LENGTH, ipcIo, &resultOfGetBundleInfos, Notify);
     if (ret != OHOS_SUCCESS) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager ObtainBundleInfos invoke failed: %{public}d\n", ret);
