@@ -18,8 +18,10 @@
 #include <climits>
 #include <cstring>
 #include <dirent.h>
+#ifdef _BMS_RESOURCE_SYMLINK_
 #include <unistd.h>
 #include <sys/stat.h>
+#endif
 
 #include "bundle_daemon_log.h"
 #include "bundle_file_utils.h"
@@ -49,44 +51,13 @@ const uint8_t BMS_RAND_STR_LEN = 15; // RAND_NUM(16) - 1 in bundle_installer.cpp
 }
 
 #ifdef _BMS_RESOURCE_SYMLINK_
-bool IsDirEmpty(const char *path)
-{
-    DIR *dir = opendir(path);
-    if (dir == nullptr) {
-        PRINTI("BundleDaemonHandler", "opendir(%s) return null", path);
-        return true;
-    }
-    struct dirent *dp = nullptr;
-    while ((dp = readdir(dir)) != nullptr) {
-        if (strcmp(dp->d_name, ".") != 0 && strcmp(dp->d_name, "..") != 0) {
-            closedir(dir);
-            return false;
-        }
-    }
-    closedir(dir);
-    return true;
-}
-
-bool IsSystemInstallPath(const char *realHapPath)
-{
-    return strncmp(realHapPath, SYSTEM_HAP_PATH.c_str(), SYSTEM_HAP_PATH.length()) == 0 ||
-           strncmp(realHapPath, THIRD_HAP_PATH.c_str(), THIRD_HAP_PATH.length()) == 0;
-}
-
-bool ShouldSkipResourceFile(const std::string &fileName, const std::string &moduleName)
-{
-    if (moduleName.empty()) {
-        return false;
-    }
-    std::string resPrefix = ASSETS_PREFIX + moduleName + RESOURCES_SEGMENT;
-    std::string idxPath = ASSETS_PREFIX + moduleName + "/" + RESOURCES_INDEX_FILE;
-    return fileName.rfind(resPrefix, 0) == 0 ||
-           fileName == idxPath;
-}
-
 int32_t ExtractHapFiles(const ExtractorUtil &extractorUtil, const std::string &codeDir,
                         bool hasPresetRes, const std::string &moduleName)
 {
+    if (codeDir.empty()) {
+        PRINTE("BundleDaemonHandler", "ExtractHapFiles: codeDir is empty");
+        return EC_NODIR;
+    }
     // unzip one by one
     const std::vector<std::string> &fileNames = extractorUtil.GetZipFileNames();
     int32_t extractCount = 0;
@@ -102,8 +73,12 @@ int32_t ExtractHapFiles(const ExtractorUtil &extractorUtil, const std::string &c
         if (fileName.back() == PATH_SEPARATOR) {
             continue;
         }
-        if (hasPresetRes && ShouldSkipResourceFile(fileName, moduleName)) {
-            continue;
+        if (hasPresetRes && !moduleName.empty()) {
+            std::string resPrefix = ASSETS_PREFIX + moduleName + RESOURCES_SEGMENT;
+            std::string idxPath = ASSETS_PREFIX + moduleName + "/" + RESOURCES_INDEX_FILE;
+            if (fileName.rfind(resPrefix, 0) == 0 || fileName == idxPath) {
+                continue;
+            }
         }
         const std::string dir = BundleFileUtils::GetPathDir(fileName);
         if (!dir.empty()) {
@@ -126,22 +101,45 @@ int32_t ExtractHapFiles(const ExtractorUtil &extractorUtil, const std::string &c
 
 bool BundleDaemonHandler::CheckPresetResource(const char *codePath, const char *realHapPath)
 {
+    if (codePath == nullptr || realHapPath == nullptr) {
+        return false;
+    }
     std::string bundleName = ExtractBundleName(codePath);
     if (bundleName.empty()) {
         return false;
     }
     std::string presetResDir = PRESET_RES_BASE + bundleName + "/" + RESOURCES_DIR_NAME;
-    if (!IsSystemInstallPath(realHapPath)) {
+    if (strncmp(realHapPath, SYSTEM_HAP_PATH.c_str(), SYSTEM_HAP_PATH.length()) != 0 &&
+        strncmp(realHapPath, THIRD_HAP_PATH.c_str(), THIRD_HAP_PATH.length()) != 0) {
         return false;
     }
     struct stat st = {};
     if (stat(presetResDir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
         return false;
     }
-    if (IsDirEmpty(presetResDir.c_str())) {
+    DIR *dir = opendir(presetResDir.c_str());
+    if (dir == nullptr) {
+        return false;
+    }
+    bool dirEmpty = true;
+    struct dirent *dp = nullptr;
+    while ((dp = readdir(dir)) != nullptr) {
+        if (strcmp(dp->d_name, ".") != 0 && strcmp(dp->d_name, "..") != 0) {
+            dirEmpty = false;
+            break;
+        }
+    }
+    closedir(dir);
+    if (dirEmpty) {
         return false;
     }
     if (access(presetResDir.c_str(), R_OK | X_OK) != 0) {
+        return false;
+    }
+    std::string presetIndex = PRESET_RES_BASE + bundleName + "/" + RESOURCES_INDEX_FILE;
+    struct stat idxSt = {};
+    if (stat(presetIndex.c_str(), &idxSt) != 0 || !S_ISREG(idxSt.st_mode) ||
+        access(presetIndex.c_str(), R_OK) != 0) {
         return false;
     }
     PRINTI("BundleDaemonHandler", "preset resources found: %s", presetResDir.c_str());
@@ -198,6 +196,9 @@ std::string BundleDaemonHandler::ExtractModuleName(const char *codePath)
 bool CreateIndexSymlink(const std::string &bundleName, const std::string &moduleDir,
                         const std::string &linkTarget)
 {
+    if (bundleName.empty() || moduleDir.empty() || linkTarget.empty()) {
+        return false;
+    }
     std::string presetIndex = PRESET_RES_BASE + bundleName + "/" + RESOURCES_INDEX_FILE;
     struct stat idxSt = {};
     if (stat(presetIndex.c_str(), &idxSt) != 0 || !S_ISREG(idxSt.st_mode) ||
@@ -225,6 +226,9 @@ bool CreateIndexSymlink(const std::string &bundleName, const std::string &module
 
 bool BundleDaemonHandler::CreateResourceSymlink(const std::string &codeDir, const char *codePath)
 {
+    if (codePath == nullptr || codeDir.empty()) {
+        return false;
+    }
     std::string bundleName = ExtractBundleName(codePath);
     if (bundleName.empty()) {
         PRINTE("BundleDaemonHandler", "symlink: cannot extract bundleName from %s", codePath);
