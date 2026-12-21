@@ -17,6 +17,7 @@
 #define OHOS_BUNDLE_DAEMON_HANDLER_H
 
 #include <cstdint>
+#include <string>
 
 #include "nocopyable.h"
 #include "ohos_types.h"
@@ -37,6 +38,12 @@ private:
     bool IsValideDataPath(const char *codePath);
     bool IsValideJsonPath(const char *jsonPath);
     bool IsValideSystemPath(const char *jsonPath);
+#ifdef _BMS_RESOURCE_SYMLINK_
+    static std::string ExtractBundleName(const char *codePath);
+    static std::string ExtractModuleName(const char *codePath);
+    bool CreateResourceSymlink(const std::string &codeDir, const char *codePath);
+    bool CheckPresetResource(const char *codePath, const char *realHapPath);
+#endif
 };
 } // OHOS
 #endif // OHOS_BUNDLE_DAEMON_HANDLER_H
