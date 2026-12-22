@@ -33,4 +33,6 @@ declare_args() {
   # tools in L0 images is unchanged. Products that need the bm command on
   # device enable this flag and get bm packed into /bin.
   bundle_framework_lite_bm_install_to_bin = false
+  bundle_framework_lite_enable_resource_symlink = false
+  bundle_framework_lite_enable_hap_cleanup = false
 }

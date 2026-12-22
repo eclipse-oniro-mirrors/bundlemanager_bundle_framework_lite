@@ -61,6 +61,9 @@ private:
     void ModifyInstallDirByHapType(const InstallParam &installParam, uint8_t hapType);
     uint8_t GetHapType(const char *path);
     void RestoreInstallEnv(const InstallParam &installParam);
+#ifdef _BMS_HAP_CLEANUP_
+    uint8_t BackupAndRenameRecords(const InstallRecord &installRecord, const char *randStr);
+#endif
     uint8_t CheckDeviceCapIsValid(BundleInfo *bundleInfo);
     bool CheckAbilityCapIsValid(AbilityInfo *abilityInfo, char sysCaps[][MAX_SYSCAP_NAME_LEN], int32_t sysNum);
 

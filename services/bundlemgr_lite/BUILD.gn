@@ -113,6 +113,10 @@ if (ohos_kernel_type == "liteos_m") {
     ]
     cflags_cc = cflags
 
+    if (bundle_framework_lite_enable_hap_cleanup == true) {
+      defines = [ "_BMS_HAP_CLEANUP_" ]
+    }
+
     sources = [
       "src/bundle_daemon_client.cpp",
       "src/bundle_extractor.cpp",
