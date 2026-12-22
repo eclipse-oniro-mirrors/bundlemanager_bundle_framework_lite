@@ -18,9 +18,9 @@
             "bundle_framework_lite_enable_ohos_bundle_manager_service_permission",
             "bundle_framework_lite_enable_ohos_bundle_manager_service",
             "bundle_framework_lite_enable_ohos_bundle_manager_service_parse_metadata",
-            "bundle_framework_lite_bm_install_to_bin",
             "bundle_framework_lite_enable_resource_symlink",
-            "bundle_framework_lite_enable_hap_cleanup"
+            "bundle_framework_lite_enable_hap_cleanup",
+            "bundle_framework_lite_bm_install_to_bin"
         ],
         "adapted_system_type": [
             "mini",
