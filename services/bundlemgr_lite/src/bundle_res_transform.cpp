@@ -31,7 +31,7 @@ uint8_t BundleResTransform::ConvertResInfoToBundleInfo(const std::string &path, 
         return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
     }
 
-    if (bundleRes.totalNumOfAbilityRes == 0 || bundleInfo->isNativeApp) {
+    if (bundleRes.totalNumOfAbilityRes == 0) {
         return ERR_OK;
     }
 

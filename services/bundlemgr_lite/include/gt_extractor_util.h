@@ -22,24 +22,18 @@ namespace OHOS {
 class GtExtractorUtil {
 public:
     static uint8_t ExtractFileHeaderInfo(int32_t fp, char **bundleName);
-#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static uint8_t ExtractFileAttr(int32_t fp, char **fileName, char **relativeFilePath, uint64_t &fileSize);
     static uint8_t ExtractFileToPath(const char *appInstallPath, int32_t fp, uint64_t &fileSize, char **fileName,
         char **relativeFilePath);
-#endif
     static uint8_t ExtractFileAttr(int32_t fp, char **fileName, uint32_t &pathLen, uint64_t &fileSize);
     static bool CheckMagicNumber(int32_t fp);
-#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static bool HasWrittenFile(const char *installPath, const char *path, const char *filename, int32_t fp,
         uint64_t size);
-#endif
 private:
     static uint32_t ReadInt(int32_t fp);
     static uint64_t ReadLong(int32_t fp);
     static unsigned char *ReadString(int32_t fp, uint32_t len);
-#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static bool HasCopiedData(const char *filePath, int32_t fp, uint64_t size);
-#endif
 };
 } // namespace OHOS
 

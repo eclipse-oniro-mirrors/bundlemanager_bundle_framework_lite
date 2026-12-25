@@ -16,16 +16,20 @@
 #include "bundle_ms_feature.h"
 
 #include "ability_info_utils.h"
+#include "adapter.h"
 #include "appexecfwk_errors.h"
+#include "bundle_common.h"
 #include "bundle_info_utils.h"
 #include "bundle_inner_interface.h"
 #include "bundle_manager_service.h"
+#include "bundle_map.h"
 #include "bundle_message_id.h"
 #include "convert_utils.h"
 #include "ipc_skeleton.h"
 #include "bundle_log.h"
 #include "message.h"
 #include "ohos_init.h"
+#include "pms.h"
 #include "samgr_lite.h"
 #include "securec.h"
 #include "utils.h"
@@ -203,6 +207,56 @@ uint8_t BundleMsFeature::QueryInnerAbilityInfo(const uint8_t funcId, IpcIo *req,
     return OHOS_SUCCESS;
 }
 
+static uint8_t WriteBundleInfoReply(char *json, IpcIo *reply)
+{
+    if (json == nullptr) {
+        return ERR_APPEXECFWK_SERIALIZATION_FAILED;
+    }
+    IpcIo output = *reply;
+#ifdef __LINUX__
+    bool fits = strlen(json) <= MAX_IPC_STRING_LENGTH;
+#else
+    bool fits = true;
+#endif
+    bool written = fits && WriteUint8(&output, OHOS_SUCCESS) && WriteString(&output, json);
+    cJSON_free(json);
+    if (!written) {
+        return ERR_APPEXECFWK_SERIALIZATION_FAILED;
+    }
+    *reply = output;
+    return OHOS_SUCCESS;
+}
+
+static uint8_t GetBundleNameForCaller(IpcIo *reply)
+{
+    char *bundleName = nullptr;
+    uint8_t result = BundleMap::GetInstance()->GetUniqueBundleNameForUid(GetCallingUid(), bundleName);
+    if (result != ERR_OK) {
+        return result;
+    }
+    IpcIo output = *reply;
+    bool written = WriteUint8(&output, OHOS_SUCCESS) && WriteString(&output, bundleName);
+    AdapterFree(bundleName);
+    if (!written) {
+        return ERR_APPEXECFWK_SERIALIZATION_FAILED;
+    }
+    *reply = output;
+    return ERR_OK;
+}
+
+static BundleMap::QueryAccess GetQueryAccess(int32_t uid, uint8_t funcId)
+{
+    if (funcId == GET_SELF_BUNDLE_INFO) {
+        return BundleMap::QueryAccess::SELF_ONLY;
+    }
+    // Verify the actual IPC caller, including for preinstalled applications.
+    if (CheckPermissionStat(uid, "ohos.permission.GET_BUNDLE_INFO_PRIVILEGED") == GRANTED) {
+        return BundleMap::QueryAccess::PRIVILEGED;
+    }
+    return CheckPermissionStat(uid, "ohos.permission.GET_BUNDLE_INFO") == GRANTED ?
+        BundleMap::QueryAccess::SYSTEM_APP : BundleMap::QueryAccess::SELF_ONLY;
+}
+
 uint8_t BundleMsFeature::GetInnerBundleInfo(const uint8_t funcId, IpcIo *req, IpcIo *reply)
 {
     if ((req == nullptr) || (reply == nullptr)) {
@@ -218,24 +272,31 @@ uint8_t BundleMsFeature::GetInnerBundleInfo(const uint8_t funcId, IpcIo *req, Ip
         return ERR_APPEXECFWK_SYSTEM_INTERNAL_ERROR;
     }
     int32_t flag;
-    ReadInt32(req, &flag);
+    if (!ReadInt32(req, &flag) || flag < 0 || flag > 1 ||
+        (funcId == GET_NATIVE_BUNDLE_INFO && (flag != 0 || bundleName[0] == '\0'))) {
+        return ERR_APPEXECFWK_QUERY_PARAMETER_ERROR;
+    }
+    const int32_t uid = GetCallingUid();
+    if (uid < 0) {
+        return ERR_APPEXECFWK_PERMISSION_DENIED;
+    }
+    // Keep the existing system-service path for legacy framework requests only.
+    if (funcId != GET_BUNDLE_INFO || static_cast<uint32_t>(uid) >= BASE_SYS_VEN_UID) {
+        uint8_t result = BundleMap::GetInstance()->GetBundleInfoForCaller(
+            uid, GetQueryAccess(uid, funcId), bundleName, flag, bundleInfo);
+        if (result != ERR_OK) {
+            return result;
+        }
+        char *json = ConvertUtils::ConvertBundleInfoToString(&bundleInfo);
+        ClearBundleInfo(&bundleInfo);
+        return WriteBundleInfoReply(json, reply);
+    }
     uint8_t errorCode = GetBundleInfo(bundleName, flag, &bundleInfo);
     if (errorCode != OHOS_SUCCESS) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleMS GET_BUNDLE_INFO errorcode: %{public}d\n", errorCode);
         return errorCode;
     }
-    char *str = ConvertUtils::ConvertBundleInfoToString(&bundleInfo);
-    if (str == nullptr) {
-        return ERR_APPEXECFWK_SERIALIZATION_FAILED;
-    }
-#ifdef __LINUX__
-    if (strlen(str) > MAX_IPC_STRING_LENGTH) {
-        return ERR_APPEXECFWK_SERIALIZATION_FAILED;
-    }
-#endif
-    WriteUint8(reply, static_cast<uint8_t>(OHOS_SUCCESS));
-    WriteString(reply, str);
-    return OHOS_SUCCESS;
+    return WriteBundleInfoReply(ConvertUtils::ConvertBundleInfoToString(&bundleInfo), reply);
 }
 
 uint8_t BundleMsFeature::GetInnerBundleSize(const uint8_t funcId, IpcIo *req, IpcIo *reply)
@@ -356,12 +417,16 @@ uint8_t BundleMsFeature::ChangeInnerCallbackServiceId(const uint8_t funcId, IpcI
 
 int32 BundleMsFeature::Invoke(IServerProxy *iProxy, int funcId, void *origin, IpcIo *req, IpcIo *reply)
 {
-    if (req == nullptr) {
+    if (req == nullptr || reply == nullptr) {
         return ERR_APPEXECFWK_OBJECT_NULL;
     }
     WriteUint8(reply, static_cast<uint8_t>(funcId));
     uint8_t ret = OHOS_SUCCESS;
-    if (funcId >= GET_BUNDLE_INFOS && funcId <= GET_BUNDLE_INFOS_BY_METADATA) {
+    if (funcId == GET_CURRENT_BUNDLE_NAME) {
+        ret = GetBundleNameForCaller(reply);
+    } else if (funcId == GET_SELF_BUNDLE_INFO || funcId == GET_NATIVE_BUNDLE_INFO) {
+        ret = GetInnerBundleInfo(funcId, req, reply);
+    } else if (funcId >= GET_BUNDLE_INFOS && funcId <= GET_BUNDLE_INFOS_BY_METADATA) {
         ret = BundleMsInvokeFuc[GET_BUNDLE_INFOS](funcId, req, reply);
     } else if (funcId >= QUERY_ABILITY_INFO && funcId <= GET_BUNDLENAME_FOR_UID) {
         ret = BundleMsInvokeFuc[funcId](funcId, req, reply);

@@ -44,37 +44,6 @@ const uint8_t BMS_INSTALLATION_START = 101;
 const uint8_t BMS_UNINSTALLATION_START = 104;
 const uint8_t BMS_INSTALLATION_COMPLETED = 100;
 
-// #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-
-void DlListInit(DlListNode *head)
-{
-    head->next = head;
-    head->prev = head;
-}
-
-void DlListTailInsert(DlListNode *head, DlListNode *node)
-{
-    node->next = head;
-    node->prev = head->prev;
-    head->prev->next = node;
-    head->prev = node;
-}
-
-void DlListDelete(DlListNode *node)
-{
-    node->prev->next = node->next;
-    node->next->prev = node->prev;
-    node->next = nullptr;
-    node->prev = nullptr;
-}
-
-int DlListEmpty(const DlListNode *head)
-{
-    return (head->next == head) ? 1 : 0;
-}
-
-// #endif
-
 GtManagerService::GtManagerService()
 {
     installer_ = new (std::nothrow) GtBundleInstaller();
@@ -104,6 +73,9 @@ bool GtManagerService::Install(const char *hapPath, const InstallParam *installP
 {
     if (installer_ == nullptr) {
         installer_ = new (std::nothrow) GtBundleInstaller();
+    }
+    if (installer_ == nullptr) {
+        return false;
     }
     if (hapPath == nullptr) {
         return false;
@@ -147,7 +119,7 @@ bool GtManagerService::Install(const char *hapPath, const InstallParam *installP
             (void)ReportHceInstallCallback(ret, BUNDLE_INSTALL_FAIL, BMS_INSTALLATION_COMPLETED);
         }
         char *name = strrchr(path, '/');
-        bundleInstallMsg_->bundleName = Utils::Strdup(name + 1);
+        bundleInstallMsg_->bundleName = Utils::Strdup(name == nullptr ? path : name + 1);
         (void) ReportInstallCallback(ret, BUNDLE_INSTALL_FAIL, BMS_INSTALLATION_COMPLETED, installerCallback);
         ClearSystemBundleInstallMsg();
         (void) BundleUtil::RemoveDir(TMP_RESOURCE_DIR);
@@ -202,6 +174,9 @@ bool GtManagerService::Uninstall(const char *bundleName, const InstallParam *ins
     if (installer_ == nullptr) {
         installer_ = new (std::nothrow) GtBundleInstaller();
     }
+    if (installer_ == nullptr) {
+        return false;
+    }
     if (bundleName == nullptr) {
         HILOG_ERROR(HILOG_MODULE_AAFWK, "[BMS] Parsed bundleName to be uninstalled is null");
         return false;
@@ -226,7 +201,7 @@ bool GtManagerService::Uninstall(const char *bundleName, const InstallParam *ins
     DisableServiceWdg();
     RefreshAllServiceTimeStamp();
 #endif
-    uint8_t ret = installer_->Uninstall(innerBundleName);
+    uint8_t ret = installer_->Uninstall(innerBundleName, installParam != nullptr && installParam->keepData);
 #ifdef _MINI_BMS_PERMISSION_
     EnableServiceWdg();
     RefreshAllServiceTimeStamp();
@@ -508,7 +483,7 @@ void GtManagerService::InstallAllSystemBundle(InstallerCallback installerCallbac
 
     PreAppList *currentNode = nullptr;
     PreAppList *nextNode = nullptr;
-    DL_LIST_FOR_EACH_ENTRY_SAFE(currentNode, nextNode, &list->appDoubleList, PreAppList, appDoubleList) {
+    LOS_DL_LIST_FOR_EACH_ENTRY_SAFE(currentNode, nextNode, &list->appDoubleList, PreAppList, appDoubleList) {
         if (currentNode == nullptr) {
             return;
         }
@@ -601,7 +576,7 @@ void GtManagerService::ScanSystemApp(const cJSON *uninstallRecord, List<ToBeInst
     PreAppList *currentNode = nullptr;
     PreAppList *nextNode = nullptr;
 
-    DL_LIST_FOR_EACH_ENTRY_SAFE(currentNode, nextNode, &list->appDoubleList, PreAppList, appDoubleList) {
+    LOS_DL_LIST_FOR_EACH_ENTRY_SAFE(currentNode, nextNode, &list->appDoubleList, PreAppList, appDoubleList) {
         if (currentNode == nullptr) {
             return;
         }
@@ -1262,7 +1237,7 @@ PreAppList *GtManagerService::InitPreAppInfo()
         return nullptr;
     }
 
-    DlListInit(&list->appDoubleList);
+    LOS_ListInit(&list->appDoubleList);
     return list;
 }
 
@@ -1339,7 +1314,7 @@ void GtManagerService::InsertPreAppInfo(const char *filePath, PreAppList *list)
         return;
     }
 
-    DlListTailInsert(&list->appDoubleList, &app->appDoubleList);
+    LOS_ListTailInsert(&list->appDoubleList, &app->appDoubleList);
     return;
 }
 
@@ -1360,9 +1335,9 @@ void GtManagerService::FreePreAppInfo(const PreAppList *list)
 
     PreAppList *currentNode = nullptr;
     PreAppList *nextNode = nullptr;
-    DL_LIST_FOR_EACH_ENTRY_SAFE(currentNode, nextNode, &list->appDoubleList, PreAppList, appDoubleList) {
+    LOS_DL_LIST_FOR_EACH_ENTRY_SAFE(currentNode, nextNode, &list->appDoubleList, PreAppList, appDoubleList) {
         if (currentNode != nullptr) {
-            DlListDelete(&(currentNode->appDoubleList));
+            LOS_ListDelete(&(currentNode->appDoubleList));
             AdapterFree(currentNode);
             currentNode = nullptr;
         }

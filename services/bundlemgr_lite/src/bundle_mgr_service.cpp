@@ -14,6 +14,7 @@
  */
 
 #include "bundle_mgr_service.h"
+#include "appexecfwk_errors.h"
 
 #include "adapter.h"
 #include "bundle_service_interface.h"
@@ -81,6 +82,47 @@ Identity *BundleMgrService::GetIdentity()
     return &identity_;
 }
 
+namespace {
+InstallerCallback g_finalCallback = nullptr;
+
+void ForwardFinalResult(uint8_t status, const void *payload)
+{
+    auto *message = static_cast<const BundleInstallMsg *>(payload);
+    if (message == nullptr) {
+        return;
+    }
+    const auto state = message->installState;
+    AdapterFree(message);
+    if (state == BUNDLE_INSTALL_DOING || state == BUNDLE_UNINSTALL_DOING || g_finalCallback == nullptr) {
+        return;
+    }
+    const char *text = (status == ERR_OK) ? "Success" :
+        (state == BUNDLE_INSTALL_FAIL ? "Installation failed" : "Uninstallation failed");
+    InstallerCallback callback = g_finalCallback;
+    g_finalCallback = nullptr;
+    callback(status, text);
+}
+
+void HandleSdkOperation(const Bmsbuff &data, bool uninstall)
+{
+    g_finalCallback = data.bundleInstallerCallback;
+    InstallParam param {};
+    param.keepData = data.keepData;
+    auto &manager = GtManagerService::GetInstance();
+    if (uninstall) {
+        manager.Uninstall(data.bundleParameter, &param, ForwardFinalResult);
+    } else {
+        manager.Install(data.bundleParameter, &param, ForwardFinalResult);
+    }
+    if (g_finalCallback != nullptr) {
+        InstallerCallback callback = g_finalCallback;
+        g_finalCallback = nullptr;
+        callback(uninstall ? ERR_APPEXECFWK_UNINSTALL_FAILED_INTERNAL_ERROR :
+            ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR, uninstall ? "Uninstallation failed" : "Installation failed");
+    }
+}
+} // namespace
+
 BOOL BundleMgrService::ServiceMessageHandle(Service *service, Request *request)
 {
     if (request == nullptr) {
@@ -88,15 +130,23 @@ BOOL BundleMgrService::ServiceMessageHandle(Service *service, Request *request)
     }
     if (request->msgId == BMS_INSTALL_MSG) {
         Bmsbuff *data = static_cast<Bmsbuff *>(request->data);
-        OHOS::GtManagerService::GetInstance().Install(data->bundleParameter, nullptr,
-            data->bundleInstallerCallback);
+        if (data->reportFinalResult) {
+            HandleSdkOperation(*data, false);
+        } else {
+            OHOS::GtManagerService::GetInstance().Install(data->bundleParameter, nullptr,
+                data->bundleInstallerCallback);
+        }
         AdapterFree(request->data);
         request->data = nullptr;
         request->len = 0;
     } else if (request->msgId == BMS_UNINSTALL_MSG) {
         Bmsbuff *data = static_cast<Bmsbuff *>(request->data);
-        OHOS::GtManagerService::GetInstance().Uninstall(data->bundleParameter, nullptr,
-            data->bundleInstallerCallback);
+        if (data->reportFinalResult) {
+            HandleSdkOperation(*data, true);
+        } else {
+            OHOS::GtManagerService::GetInstance().Uninstall(data->bundleParameter, nullptr,
+                data->bundleInstallerCallback);
+        }
         AdapterFree(request->data);
         request->data = nullptr;
         request->len = 0;

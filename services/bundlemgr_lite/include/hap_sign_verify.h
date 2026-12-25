@@ -33,6 +33,7 @@ extern "C" {
 namespace OHOS {
 struct SignatureInfo {
     std::string appId;
+    std::string fingerprint;
     std::string provisionBundleName;
     std::vector<std::string> restrictedPermissions;
 };

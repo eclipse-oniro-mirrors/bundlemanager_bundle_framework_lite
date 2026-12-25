@@ -52,7 +52,11 @@ enum BmsCmd {
     SET_SIGN_DEBUG_MODE,
     SET_SIGN_MODE,
 #endif
-    BMS_CMD_END
+    BMS_CMD_END,
+    // Public feature extension. Keep the value stable for debug and release clients.
+    GET_CURRENT_BUNDLE_NAME = 0x41,
+    GET_SELF_BUNDLE_INFO = 0x42,
+    GET_NATIVE_BUNDLE_INFO = 0x43
 };
 
 struct BmsServerProxy {

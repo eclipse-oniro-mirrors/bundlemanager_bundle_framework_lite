@@ -16,6 +16,7 @@
 #include "hap_sign_verify.h"
 
 #include "appexecfwk_errors.h"
+#include "bundle_fingerprint.h"
 #include "bundle_manager_service.h"
 #include "bundle_log.h"
 
@@ -24,14 +25,19 @@ uint8_t HapSignVerify::VerifySignature(const std::string &hapFilepath, Signature
 {
     bool mode = ManagerService::GetInstance().IsDebugMode();
     HILOG_INFO(HILOG_MODULE_APP, "current mode is %d!", mode);
-    VerifyResult verifyResult;
+    VerifyResult verifyResult {};
     // verify signature
     int32_t ret = APPVERI_AppVerify(hapFilepath.c_str(), &verifyResult);
     uint8_t errorCode = SwitchErrorCode(ret);
-    if (errorCode != ERR_OK) {
-        return errorCode;
+    if (ret != V_OK) {
+        return errorCode == ERR_OK ? ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_SIGNATURE_ERROR : errorCode;
     }
 
+    char fingerprint[CERT_FINGERPRINT_LENGTH + 1];
+    const auto &certificate = verifyResult.profile.bundleInfo;
+    if (GetVerifiedCertificateFingerprint(certificate.releaseCert, certificate.devCert, fingerprint)) {
+        signatureInfo.fingerprint = fingerprint;
+    }
     signatureInfo.appId = verifyResult.profile.appid;
     signatureInfo.provisionBundleName = verifyResult.profile.bundleInfo.bundleName;
     int32_t restricNum = verifyResult.profile.permission.restricNum;

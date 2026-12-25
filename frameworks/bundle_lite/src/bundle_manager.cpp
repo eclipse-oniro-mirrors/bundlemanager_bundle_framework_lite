@@ -14,12 +14,16 @@
  */
 #include "bundle_manager.h"
 
+#include <cstdlib>
+#include <cstring>
+
 #include "ability_info_utils.h"
 #include "adapter.h"
 #include "bundle_callback.h"
 #include "bundle_callback_utils.h"
 #include "bundle_info_utils.h"
 #include "bundle_inner_interface.h"
+#include "bundle_self_info.h"
 #include "bundle_self_callback.h"
 #include "convert_utils.h"
 #include "iproxy_client.h"
@@ -96,9 +100,12 @@ static uint8_t DeserializeInnerBundleInfo(IOwner owner, IpcIo *reply)
     if ((reply == nullptr) || (owner == nullptr)) {
         return OHOS_FAILURE;
     }
-    uint8_t resultCode;
-    ReadUint8(reply, &resultCode);
     ResultOfGetBundleInfo *info = reinterpret_cast<ResultOfGetBundleInfo *>(owner);
+    uint8_t resultCode;
+    if (!ReadUint8(reply, &resultCode)) {
+        info->resultCode = ERR_APPEXECFWK_DESERIALIZATION_FAILED;
+        return info->resultCode;
+    }
     if (resultCode != ERR_OK) {
         info->resultCode = resultCode;
         return resultCode;
@@ -273,6 +280,8 @@ static int Notify(IOwner owner, int code, IpcIo *reply)
         case QUERY_ABILITY_INFO: {
             return DeserializeInnerAbilityInfo(owner, reply);
         }
+        case GET_NATIVE_BUNDLE_INFO:
+        case GET_SELF_BUNDLE_INFO:
         case GET_BUNDLE_INFO: {
             return DeserializeInnerBundleInfo(owner, reply);
         }
@@ -378,16 +387,13 @@ bool Install(const char *hapPath, const InstallParam *installParam, InstallerCal
     char data[MAX_IO_SIZE];
     IpcIoInit(&ipcIo, data, MAX_IO_SIZE, OBJECT_NUMBER_IN_INSTALLATION);
     WriteString(&ipcIo, hapPath);
-    auto &slot = OHOS::BundleSelfCallback::GetInstance();
-    uint64_t ticket;
-    const SvcIdentity *svc = slot.RegisterBundleSelfCallback(installerCallback, ticket);
+    const SvcIdentity *svc = OHOS::BundleSelfCallback::GetInstance().RegisterBundleSelfCallback(installerCallback);
     if (svc == nullptr) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Install svc is nullptr");
         return false;
     }
     bool writeRemote = WriteRemoteObject(&ipcIo, svc);
     if (!writeRemote) {
-        slot.Cancel(ticket);
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Install ipc failed");
         return false;
     }
@@ -395,12 +401,11 @@ bool Install(const char *hapPath, const InstallParam *installParam, InstallerCal
     HILOG_DEBUG(HILOG_MODULE_APP, "BMS client invoke install");
     uint8_t result = 0;
     int32_t ret = bmsInnerClient->Invoke(bmsInnerClient, INSTALL, &ipcIo, &result, Notify);
-    if (ret != OHOS_SUCCESS || result != OHOS_SUCCESS) {
-        slot.Cancel(ticket);
+    if (ret != OHOS_SUCCESS) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Install invoke failed: %{public}d", ret);
         return false;
     }
-    return true;
+    return result == OHOS_SUCCESS;
 }
 
 bool Uninstall(const char *bundleName, const InstallParam *installParam, InstallerCallback installerCallback)
@@ -421,9 +426,7 @@ bool Uninstall(const char *bundleName, const InstallParam *installParam, Install
         return false;
     }
 
-    auto &slot = OHOS::BundleSelfCallback::GetInstance();
-    uint64_t ticket;
-    const SvcIdentity *svc = slot.RegisterBundleSelfCallback(installerCallback, ticket);
+    const SvcIdentity *svc = OHOS::BundleSelfCallback::GetInstance().RegisterBundleSelfCallback(installerCallback);
     if (svc == nullptr) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Uninstall svc is nullptr");
         return false;
@@ -434,7 +437,6 @@ bool Uninstall(const char *bundleName, const InstallParam *installParam, Install
     WriteString(&ipcIo, bundleName);
     bool writeRemote = WriteRemoteObject(&ipcIo, svc);
     if (!writeRemote) {
-        slot.Cancel(ticket);
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Uninstall ipc failed");
         return false;
     }
@@ -442,12 +444,11 @@ bool Uninstall(const char *bundleName, const InstallParam *installParam, Install
     HILOG_DEBUG(HILOG_MODULE_APP, "BMS client invoke uninstall");
     uint8_t result = 0;
     int32_t ret = bmsInnerClient->Invoke(bmsInnerClient, UNINSTALL, &ipcIo, &result, Notify);
-    if (ret != OHOS_SUCCESS || result != OHOS_SUCCESS) {
-        slot.Cancel(ticket);
+    if (ret != OHOS_SUCCESS) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager Uninstall invoke failed: %{public}d", ret);
         return false;
     }
-    return true;
+    return result == OHOS_SUCCESS;
 }
 
 uint8_t QueryAbilityInfo(const Want *want, AbilityInfo *abilityInfo)
@@ -493,17 +494,13 @@ uint8_t QueryAbilityInfo(const Want *want, AbilityInfo *abilityInfo)
     return resultOfQueryAbilityInfo.resultCode;
 }
 
-uint8_t GetBundleInfo(const char *bundleName, int32_t flags, BundleInfo *bundleInfo)
+static uint8_t RequestBundleInfo(BmsCmd command, const char *bundleName, int32_t flags, BundleInfo *bundleInfo)
 {
     if ((bundleName == nullptr) || (bundleInfo == nullptr)) {
         return ERR_APPEXECFWK_OBJECT_NULL;
     }
     if (flags < 0 || flags > 1 || (strlen(bundleName) >= MAX_BUNDLE_NAME)) {
         return ERR_APPEXECFWK_QUERY_PARAMETER_ERROR;
-    }
-    if (CheckSelfPermission(static_cast<const char *>(PERMISSION_GET_BUNDLE_INFO)) != GRANTED) {
-        HILOG_ERROR(HILOG_MODULE_APP, "BundleManager get BundleInfo failed due to permission denied");
-        return ERR_APPEXECFWK_PERMISSION_DENIED;
     }
     auto bmsClient = GetBmsClient();
     if (bmsClient == nullptr) {
@@ -518,7 +515,8 @@ uint8_t GetBundleInfo(const char *bundleName, int32_t flags, BundleInfo *bundleI
     WriteInt32(&ipcIo, flags);
     ResultOfGetBundleInfo resultOfGetBundleInfo;
     resultOfGetBundleInfo.bundleInfo = nullptr;
-    int32_t ret = bmsClient->Invoke(bmsClient, GET_BUNDLE_INFO, &ipcIo, &resultOfGetBundleInfo, Notify);
+    resultOfGetBundleInfo.resultCode = ERR_APPEXECFWK_INVOKE_ERROR;
+    int32_t ret = bmsClient->Invoke(bmsClient, command, &ipcIo, &resultOfGetBundleInfo, Notify);
     if (ret != OHOS_SUCCESS) {
         HILOG_ERROR(HILOG_MODULE_APP, "BundleManager GetBundleInfo invoke failed: %{public}d", ret);
         return ERR_APPEXECFWK_INVOKE_ERROR;
@@ -534,6 +532,55 @@ uint8_t GetBundleInfo(const char *bundleName, int32_t flags, BundleInfo *bundleI
         AdapterFree(resultOfGetBundleInfo.bundleInfo);
     }
     return resultOfGetBundleInfo.resultCode;
+}
+
+uint8_t GetBundleInfo(const char *bundleName, int32_t flags, BundleInfo *bundleInfo)
+{
+    const BmsCmd command = CheckSelfPermission(PERMISSION_GET_BUNDLE_INFO) == GRANTED ?
+        GET_BUNDLE_INFO : GET_SELF_BUNDLE_INFO;
+    return RequestBundleInfo(command, bundleName, flags, bundleInfo);
+}
+
+uint8_t GetNativeBundleInfo(const char *bundleName, BundleInfo *info)
+{
+    // Never fall back to a legacy service that cannot enforce the native SDK policy.
+    return RequestBundleInfo(GET_NATIVE_BUNDLE_INFO, bundleName, 0, info);
+}
+
+static int NotifyCurrentBundleName(IOwner owner, int code, IpcIo *reply)
+{
+    uint8_t command;
+    uint8_t status;
+    if (code != OHOS_SUCCESS || owner == nullptr || reply == nullptr || !ReadUint8(reply, &command) ||
+        command != GET_CURRENT_BUNDLE_NAME || !ReadUint8(reply, &status) || status != ERR_OK) {
+        return ERR_APPEXECFWK_INVOKE_ERROR;
+    }
+    size_t size = 0;
+    const char *name = reinterpret_cast<const char *>(ReadString(reply, &size));
+    if (name == nullptr || name[0] == '\0') {
+        return ERR_APPEXECFWK_DESERIALIZATION_FAILED;
+    }
+    auto *result = static_cast<char **>(owner);
+    *result = strdup(name);
+    return *result != nullptr ? ERR_OK : ERR_APPEXECFWK_QUERY_INFOS_INIT_ERROR;
+}
+
+char *CopyBmsCallingBundleName(void)
+{
+    auto client = GetBmsClient();
+    if (client == nullptr) {
+        return nullptr;
+    }
+    char data[MAX_IO_SIZE];
+    IpcIo request;
+    IpcIoInit(&request, data, sizeof(data), 0);
+    char *bundleName = nullptr;
+    int32_t ret = client->Invoke(client, GET_CURRENT_BUNDLE_NAME, &request, &bundleName, NotifyCurrentBundleName);
+    if (ret != OHOS_SUCCESS) {
+        free(bundleName);
+        return nullptr;
+    }
+    return bundleName;
 }
 
 static uint8_t ObtainInnerBundleInfos(const int flags, BundleInfo **bundleInfos, int32_t *len,
@@ -642,7 +689,6 @@ static uint8_t ObtainBundleInfos(BasicInfo basicInfo, BundleInfo **bundleInfos, 
     }
 
     ResultOfGetBundleInfos resultOfGetBundleInfos;
-    resultOfGetBundleInfos.resultCode = ERR_OK;
     resultOfGetBundleInfos.length = 0;
     resultOfGetBundleInfos.bundleInfo = nullptr;
     int32_t ret = bmsClient->Invoke(bmsClient, GET_BUNDLE_INFO_LENGTH, ipcIo, &resultOfGetBundleInfos, Notify);

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
+ * Copyright (c) 2021 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -114,11 +114,12 @@ uint8_t GtExtractorUtil::ExtractFileHeaderInfo(int32_t fp, char **bundleName)
     return ERR_OK;
 }
 
-#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 uint8_t GtExtractorUtil::ExtractFileToPath(const char *appInstallPath, int32_t fp, uint64_t &fileSize, char **fileName,
     char **relativeFilePath)
 {
+#ifdef _MINI_BMS_PERMISSION_
     RefreshAllServiceTimeStamp();
+#endif
     uint8_t errorCode = ExtractFileAttr(fp, fileName, relativeFilePath, fileSize);
     if (errorCode != ERR_OK) {
         return errorCode;
@@ -162,8 +163,6 @@ uint8_t GtExtractorUtil::ExtractFileAttr(int32_t fp, char **fileName, char **rel
     return ERR_OK;
 }
 
-#endif
-
 uint8_t GtExtractorUtil::ExtractFileAttr(int32_t fp, char **fileName, uint32_t &pathLen, uint64_t &fileSize)
 {
     uint32_t nameLen = ReadInt(fp);
@@ -196,7 +195,6 @@ uint8_t GtExtractorUtil::ExtractFileAttr(int32_t fp, char **fileName, uint32_t &
     return ERR_OK;
 }
 
-#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 bool GtExtractorUtil::HasWrittenFile(const char *installPath, const char *path, const char *filename, int32_t fp,
     uint64_t size)
 {
@@ -277,5 +275,4 @@ bool GtExtractorUtil::HasCopiedData(const char *filePath, int32_t fp, uint64_t s
     close(dfp);
     return true;
 }
-#endif
 } // namespace OHOS

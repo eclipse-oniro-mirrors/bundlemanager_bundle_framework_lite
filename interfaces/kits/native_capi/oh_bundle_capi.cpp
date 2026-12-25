@@ -14,62 +14,15 @@
  */
 
 #include "oh_bundle.h"
-#include "oh_want_internal.h"
+#include "oh_bundle_errors.h"
 #include "bundle_manager.h"
+#include "bundle_self_info.h"
 #include "bundle_info.h"
-#include "ability_info.h"
-#include "install_param.h"
-#include "want.h"
 
-#include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
-#include <unistd.h>
-
-#include "securec.h"
 
 namespace {
-
-static std::mutex g_installMutex;
-static uint64_t g_installTicket = 0;
-static OH_InstallerCallback g_installCallback = nullptr;
-static constexpr size_t MAX_STRING_LEN = 4096;
-
-static bool ReserveInstallCallback(OH_InstallerCallback cb, uint64_t &ticket)
-{
-    std::lock_guard<std::mutex> lock(g_installMutex);
-    if (g_installCallback != nullptr) {
-        return false;
-    }
-    ticket = ++g_installTicket;
-    g_installCallback = cb;
-    return true;
-}
-
-static void CancelInstallCallback(uint64_t ticket)
-{
-    std::lock_guard<std::mutex> lock(g_installMutex);
-    if (ticket == g_installTicket) {
-        g_installCallback = nullptr;
-    }
-}
-
-static void InstallCallbackAdapter(const uint8_t resultCode, const void *resultMessage)
-{
-    OH_InstallerCallback cb;
-    {
-        std::lock_guard<std::mutex> lock(g_installMutex);
-        cb = g_installCallback;
-        g_installCallback = nullptr;
-    }
-    if (cb == nullptr) {
-        return;
-    }
-    const char *msg = static_cast<const char *>(resultMessage);
-    cb(static_cast<int32_t>(resultCode), msg ? msg : "");
-}
 
 // Helper: duplicate a C string via malloc (caller frees).
 static char *CloneString(const char *src)
@@ -78,24 +31,31 @@ static char *CloneString(const char *src)
         return nullptr;
     }
     size_t len = std::strlen(src);
-    if (len > MAX_STRING_LEN) {
-        return nullptr;
-    }
     char *dst = static_cast<char *>(malloc(len + 1));
     if (dst == nullptr) {
         return nullptr;
     }
-    if (strncpy_s(dst, len + 1, src, len) != EOK) {
-        free(dst);
-        return nullptr;
+    if (len > 0) {
+        (void)memcpy(dst, src, len + 1);
+    } else {
+        dst[0] = '\0';
     }
     return dst;
+}
+
+// Helper: free a malloc'd string and null the pointer.
+static void FreeString(char **ptr)
+{
+    if (ptr != nullptr && *ptr != nullptr) {
+        free(*ptr);
+        *ptr = nullptr;
+    }
 }
 
 // Helper: copy relevant fields from the internal BundleInfo to the public
 // OH_BundleInfo. Strings are cloned so the caller can independently free
 // the internal BundleInfo via ClearBundleInfo().
-static void CopyBundleInfoToOH(const BundleInfo &src, OH_BundleInfo &dst)
+static bool CopyBundleInfoToOH(const BundleInfo &src, OH_BundleInfo &dst)
 {
     dst.name = CloneString(src.bundleName);
     dst.versionCode = src.versionCode;
@@ -104,48 +64,24 @@ static void CopyBundleInfoToOH(const BundleInfo &src, OH_BundleInfo &dst)
     dst.compatibleApi = src.compatibleApi;
     dst.targetApi = src.targetApi;
     dst.isSystemApp = src.isSystemApp;
+    return (src.bundleName == nullptr || dst.name != nullptr) &&
+        (src.versionName == nullptr || dst.versionName != nullptr) &&
+        (src.dataPath == nullptr || dst.dataPath != nullptr);
 }
 
-static OH_BundleErrCode WriteResourceIndexPath(const BundleInfo &bundleInfo, const char *moduleName,
-    char *resourceIndexPath, uint32_t pathSize)
+// Helper: free strings inside OH_BundleInfo.
+static void ClearOHBundleInfo(OH_BundleInfo *info)
 {
-    if (bundleInfo.codePath == nullptr || bundleInfo.codePath[0] == '\0' || bundleInfo.moduleInfos == nullptr) {
-        return OH_BUNDLE_ERR_BUNDLE_NOT_FOUND;
+    if (info == nullptr) {
+        return;
     }
-
-    for (int32_t i = 0; i < bundleInfo.numOfModule; ++i) {
-        const char *installedModule = bundleInfo.moduleInfos[i].moduleName;
-        if (installedModule == nullptr || std::strcmp(installedModule, moduleName) != 0) {
-            continue;
-        }
-
-        // Match the Lite install layout used by BundleResTransform.
-        int length = std::snprintf(resourceIndexPath, pathSize, "%s/%s/assets/%s/resources.index",
-            bundleInfo.codePath, installedModule, installedModule);
-        if (length < 0 || static_cast<uint32_t>(length) >= pathSize) {
-            resourceIndexPath[0] = '\0';
-            return OH_BUNDLE_ERR_INVALID_PARAM;
-        }
-        return OH_BUNDLE_ERR_OK;
-    }
-
-    return OH_BUNDLE_ERR_BUNDLE_NOT_FOUND;
-}
-
-// Helper: copy relevant fields from the internal AbilityInfo to the public
-// OH_AbilityInfo. SDD specifies char *type ("page"/"service") and bool visible.
-static void CopyAbilityInfoToOH(const AbilityInfo &src, OH_AbilityInfo &dst)
-{
-    dst.bundleName = CloneString(src.bundleName);
-    dst.name = CloneString(src.name);
-    // Map internal abilityType enum to string per SDD.
-    // Lite AbilityType: UNKNOWN = 0, PAGE = 1, SERVICE = 2 (ability_info.h).
-    switch (src.abilityType) {
-        case PAGE: dst.type = CloneString("page"); break;
-        case SERVICE: dst.type = CloneString("service"); break;
-        default: dst.type = CloneString("unknown"); break;
-    }
-    dst.visible = src.isVisible;
+    FreeString(&info->name);
+    FreeString(&info->versionName);
+    FreeString(&info->dataPath);
+    info->versionCode = 0;
+    info->compatibleApi = 0;
+    info->targetApi = 0;
+    info->isSystemApp = false;
 }
 
 } // anonymous namespace
@@ -158,154 +94,38 @@ extern "C" {
 // Bundle info queries (SDD-aligned signatures)
 // ---------------------------------------------------------------------------
 
-OH_BundleErrCode OH_Bundle_GetInfo(const char *bundleName, int32_t flags,
+OH_BundleManager_ErrorCode OH_NativeBundle_GetBundleInfo(const char *bundleName, int32_t flags,
     OH_BundleInfo *info)
 {
-    if (bundleName == nullptr || info == nullptr) {
-        return OH_BUNDLE_ERR_INVALID_PARAM;
+    if (info == nullptr) {
+        return OH_BUNDLE_MANAGER_ERROR_CODE_PARAM_INVALID;
     }
-
     *info = {};
+    if (bundleName == nullptr || bundleName[0] == '\0' || flags != OH_BUNDLE_FLAG_DEFAULT) {
+        return OH_BUNDLE_MANAGER_ERROR_CODE_PARAM_INVALID;
+    }
 
     BundleInfo internalInfo = {};
-    uint8_t ret = GetBundleInfo(bundleName, flags, &internalInfo);
+    uint8_t ret = GetNativeBundleInfo(bundleName, &internalInfo);
     if (ret != 0) {
-        // Internal GetBundleInfo reports 2 for "not found"; other failures also
-        // surface as not found because no generic error code is defined.
         ClearBundleInfo(&internalInfo);
-        return OH_BUNDLE_ERR_BUNDLE_NOT_FOUND;
+        return MapQueryError(ret);
     }
 
-    CopyBundleInfoToOH(internalInfo, *info);
+    const bool copied = CopyBundleInfoToOH(internalInfo, *info);
     ClearBundleInfo(&internalInfo);
-    return OH_BUNDLE_ERR_OK;
+    if (!copied) {
+        ClearOHBundleInfo(info);
+        return OH_BUNDLE_MANAGER_ERROR_CODE_SERVICE_EXCEPTION;
+    }
+    return OH_BUNDLE_MANAGER_ERROR_CODE_NO_ERROR;
 }
 
-OH_BundleErrCode OH_Bundle_GetSelfInfo(int32_t flags, OH_BundleInfo *info, const char *moduleName,
-    char *resourceIndexPath, uint32_t pathSize)
+OH_NativeBundle_ApplicationInfo OH_NativeBundle_GetCurrentApplicationInfo()
 {
-    bool queryPath = moduleName != nullptr || resourceIndexPath != nullptr || pathSize != 0;
-    if (info == nullptr || (queryPath &&
-        (moduleName == nullptr || moduleName[0] == '\0' || resourceIndexPath == nullptr || pathSize == 0))) {
-        return OH_BUNDLE_ERR_INVALID_PARAM;
-    }
-
-    *info = {};
-    if (queryPath) {
-        resourceIndexPath[0] = '\0';
-    }
-
-    BundleInfo *bundleInfos = nullptr;
-    int32_t len = 0;
-    uint8_t ret = GetBundleInfos(flags, &bundleInfos, &len);
-    if (ret != 0 || bundleInfos == nullptr || len <= 0) {
-        free(bundleInfos);
-        return OH_BUNDLE_ERR_BUNDLE_NOT_FOUND;
-    }
-
-    int32_t selfUid = getuid();
-    OH_BundleErrCode result = OH_BUNDLE_ERR_NOT_SUPPORTED;
-    for (int32_t i = 0; i < len; ++i) {
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-        if (bundleInfos[i].uid == selfUid)
-#else
-        (void)selfUid;
-        if (false)
-#endif
-        {
-            result = queryPath ? WriteResourceIndexPath(bundleInfos[i], moduleName, resourceIndexPath, pathSize) :
-                OH_BUNDLE_ERR_OK;
-            if (result == OH_BUNDLE_ERR_OK) {
-                CopyBundleInfoToOH(bundleInfos[i], *info);
-            }
-            break;
-        }
-    }
-
-    for (int32_t i = 0; i < len; ++i) {
-        ClearBundleInfo(&bundleInfos[i]);
-    }
-    free(bundleInfos);
-
-    return result;
-}
-
-OH_BundleErrCode OH_Bundle_QueryAbilityInfo(const OH_Want *want,
-    OH_AbilityInfo *info)
-{
-    if (want == nullptr || info == nullptr) {
-        return OH_BUNDLE_ERR_INVALID_PARAM;
-    }
-
-    *info = {};
-
-    const Want *internalWant = GetWantForQuery(want);
-    if (internalWant == nullptr) {
-        return OH_BUNDLE_ERR_INVALID_PARAM;
-    }
-
-    AbilityInfo internalAbilityInfo = {};
-    uint8_t ret = QueryAbilityInfo(internalWant, &internalAbilityInfo);
-    if (ret != 0) {
-        // Internal QueryAbilityInfo reports 2 for "not found"; other failures also
-        // surface as not found because no generic error code is defined.
-        ClearAbilityInfo(&internalAbilityInfo);
-        return OH_BUNDLE_ERR_ABILITY_NOT_FOUND;
-    }
-
-    CopyAbilityInfoToOH(internalAbilityInfo, *info);
-    ClearAbilityInfo(&internalAbilityInfo);
-    return OH_BUNDLE_ERR_OK;
-}
-
-// ---------------------------------------------------------------------------
-// Install / Uninstall (SDD-aligned signatures: no userData param)
-// ---------------------------------------------------------------------------
-
-OH_BundleErrCode OH_Bundle_Install(const char *hapPath, const OH_InstallParam *param,
-    OH_InstallerCallback callback)
-{
-    if (hapPath == nullptr || param == nullptr || callback == nullptr) {
-        return OH_BUNDLE_ERR_INVALID_PARAM;
-    }
-
-    InstallParam internalParam = {};
-    internalParam.installLocation = INSTALL_LOCATION_INTERNAL_ONLY;
-    internalParam.keepData = param->keepData;
-
-    uint64_t ticket;
-    if (!ReserveInstallCallback(callback, ticket)) {
-        return OH_BUNDLE_ERR_INSTALL_FAILED;
-    }
-    bool ok = Install(hapPath, &internalParam, InstallCallbackAdapter);
-    if (!ok) {
-        CancelInstallCallback(ticket);
-        return OH_BUNDLE_ERR_INSTALL_FAILED;
-    }
-    return OH_BUNDLE_ERR_OK;
-}
-
-OH_BundleErrCode OH_Bundle_Uninstall(const char *bundleName, const OH_InstallParam *param,
-    OH_InstallerCallback callback)
-{
-    if (bundleName == nullptr || param == nullptr || callback == nullptr) {
-        return OH_BUNDLE_ERR_INVALID_PARAM;
-    }
-
-    InstallParam internalParam = {};
-    internalParam.installLocation = INSTALL_LOCATION_INTERNAL_ONLY;
-    internalParam.keepData = param->keepData;
-
-    uint64_t ticket;
-    if (!ReserveInstallCallback(callback, ticket)) {
-        return OH_BUNDLE_ERR_UNINSTALL_FAILED;
-    }
-    bool ok = Uninstall(bundleName, &internalParam, InstallCallbackAdapter);
-    if (!ok) {
-        CancelInstallCallback(ticket);
-        return OH_BUNDLE_ERR_UNINSTALL_FAILED;
-    }
-    return OH_BUNDLE_ERR_OK;
+    OH_NativeBundle_ApplicationInfo info {};
+    info.bundleName = CopyBmsCallingBundleName();
+    return info;
 }
 
 #ifdef __cplusplus

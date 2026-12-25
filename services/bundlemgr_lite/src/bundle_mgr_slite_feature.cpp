@@ -93,9 +93,8 @@ BOOL BundleMgrSliteFeature::OnFeatureMessage(Feature *feature, Request *request)
     if (feature == nullptr || request == nullptr) {
         return FALSE;
     }
-    if (request->msgId == BMS_INSTALL_MSG) {
-        OHOS::GtManagerService::GetInstance().Install(nullptr, nullptr, nullptr);
-    }
+    /* BMS_INSTALL_MSG and BMS_UNINSTALL_MSG are handled by BundleMgrService::ServiceMessageHandle.
+     * This feature message handler is a fallback for any messages not consumed by the service. */
     return TRUE;
 }
 
