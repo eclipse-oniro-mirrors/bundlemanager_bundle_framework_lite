@@ -12,6 +12,7 @@
 # limitations under the License.
 
 import("//build/lite/config/component/lite_component.gni")
+import("//foundation/bundlemanager/bundle_framework_lite/bundle_framework_lite.gni")
 
 config("ohbundle_capi_config") {
   include_dirs = [
@@ -23,28 +24,61 @@ config("ohbundle_capi_config") {
   ]
 }
 
-lite_library("ohbundle_lite") {
-  target_type = "shared_library"
+if (ohos_kernel_type == "liteos_m") {
+  lite_library("ohbundle_lite") {
+    target_type = "static_library"
+    output_dir = root_out_dir
+    sources = [ "oh_bundle_mini.cpp" ]
+    public_configs = [ ":ohbundle_capi_config" ]
+    include_dirs = [
+      "//foundation/ability/ability_lite/interfaces/kits/native_capi",
+      "//foundation/ability/ability_lite/interfaces/inner_api/abilitymgr_lite/slite",
+      "//foundation/bundlemanager/bundle_framework_lite/interfaces/inner_api/bundlemgr_lite",
+      "//foundation/bundlemanager/bundle_framework_lite/services/bundlemgr_lite/include",
+      "//foundation/bundlemanager/bundle_framework_lite/utils/bundle_lite",
+      "//commonlibrary/utils_lite/memory/include",
+      "//base/security/permission_lite/interfaces/kits",
+      "//base/security/permission_lite/services/pms/include",
+      "//third_party/cJSON",
+    ]
+    deps = [
+      "//foundation/ability/ability_lite/services/abilitymgr_lite:abilityms",
+      "//foundation/bundlemanager/bundle_framework_lite/frameworks/bundle_lite:bundle",
+      "//foundation/bundlemanager/bundle_framework_lite/services/bundlemgr_lite:bundlems",
+      "//build/lite/config/component/cJSON:cjson_static",
+    ]
+    defines = []
+    if (bundle_framework_lite_enable_ohos_bundle_manager_service) {
+      defines += [ "_MINI_BMS_" ]
+    }
+    if (bundle_framework_lite_enable_ohos_bundle_manager_service_permission) {
+      defines += [ "_MINI_BMS_PERMISSION_" ]
+      deps += [ "//base/security/permission_lite/services/pms:pms_target_static" ]
+    }
+  }
+} else {
+  lite_library("ohbundle_lite") {
+    target_type = "shared_library"
 
-  include_dirs = [
-    "//foundation/ability/ability_lite/interfaces/kits/native_capi",
-    "//third_party/bounds_checking_function/include",
-  ]
+    include_dirs = [
+      "//foundation/ability/ability_lite/interfaces/kits/native_capi",
+      "//foundation/bundlemanager/bundle_framework_lite/interfaces/inner_api/bundlemgr_lite",
+    ]
 
-  sources = [
-    "oh_bundle_capi.cpp",
-  ]
+    sources = [
+      "oh_bundle_capi.cpp",
+    ]
 
-  public_configs = [ ":ohbundle_capi_config" ]
+    public_configs = [ ":ohbundle_capi_config" ]
 
-  deps = [
-    "//foundation/bundlemanager/bundle_framework_lite/frameworks/bundle_lite:bundle",
-    "//third_party/bounds_checking_function:libsec_shared",
-  ]
+    deps = [
+      "//foundation/bundlemanager/bundle_framework_lite/frameworks/bundle_lite:bundle",
+    ]
 
-  defines = [
-    "OHOS_APPEXECFWK_BMS_BUNDLEMANAGER",
-  ]
+    defines = [
+      "OHOS_APPEXECFWK_BMS_BUNDLEMANAGER",
+    ]
 
-  ldflags = [ "-lstdc++" ]
+    ldflags = [ "-lstdc++" ]
+  }
 }

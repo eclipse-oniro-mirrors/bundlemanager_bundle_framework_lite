@@ -42,7 +42,8 @@ const unsigned int MAX_PATH_LEN = 256;
 
 typedef struct {
     char bundleParameter[MAX_PATH_LEN];
-    InstallParam *bundleInstallParam;
+    bool keepData;
+    bool reportFinalResult;
     InstallerCallback bundleInstallerCallback;
 } Bmsbuff;
 

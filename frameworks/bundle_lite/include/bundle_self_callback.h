@@ -33,6 +33,7 @@ public:
         return instance;
     }
     ~BundleSelfCallback();
+    const SvcIdentity *RegisterBundleSelfCallback(InstallerCallback installerCallback);
     const SvcIdentity *RegisterBundleSelfCallback(InstallerCallback installerCallback, uint64_t &ticket);
     void Cancel(uint64_t ticket);
 private:
