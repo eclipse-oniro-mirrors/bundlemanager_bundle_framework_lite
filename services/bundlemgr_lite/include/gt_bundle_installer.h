@@ -38,7 +38,7 @@ public:
     ~GtBundleInstaller() = default;
 
     uint8_t Install(const char *path, InstallerCallback installerCallback);
-    uint8_t Uninstall(const char *bundleName, bool keepData = false);
+    uint8_t Uninstall(const char *bundleName);
 private:
     uint8_t PreCheckBundle(const char *path, int32_t &fp, SignatureInfo &signatureInfo, uint32_t &fileSize,
         uint8_t bundleStyle);

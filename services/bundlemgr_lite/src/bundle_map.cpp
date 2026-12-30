@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -36,32 +36,19 @@ const int32_t BUNDLELIST_MUTEX_TIMEOUT = 2000;
 static osMutexId_t g_bundleListMutex;
 #endif
 
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-static pthread_mutex_t *BundleListMutex()
-{
-    return &g_bundleListMutex;
-}
-#else
-static osMutexId_t BundleListMutex()
-{
-    return g_bundleListMutex;
-}
-#endif
-
-
 BundleMap::BundleMap()
 {
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     pthread_mutex_init(&g_bundleListMutex, nullptr);
 #else
-    g_bundleListMutex = osMutexNew(reinterpret_cast<osMutexAttr_t *>(NULL));
+    g_bundleListMutex = osMutexNew(nullptr);
 #endif
     bundleInfos_ = new (std::nothrow) List<BundleInfo *>();
 }
 
 BundleMap::~BundleMap()
 {
-    MutexDelete(BundleListMutex());
+    MutexDelete(&g_bundleListMutex);
     delete bundleInfos_;
     bundleInfos_ = nullptr;
 }
@@ -72,19 +59,19 @@ void BundleMap::Add(BundleInfo *bundleInfo)
         return;
     }
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
 #else
-    MutexAcquire(BundleListMutex(), osWaitForever);
+    MutexAcquire(&g_bundleListMutex, BUNDLELIST_MUTEX_TIMEOUT);
 #endif
     for (auto node = bundleInfos_->Begin(); node != bundleInfos_->End(); node = node->next_) {
         BundleInfo *info = node->value_;
         if (info != nullptr && info->bundleName != nullptr && strcmp(info->bundleName, bundleInfo->bundleName) == 0) {
-            MutexRelease(BundleListMutex());
+            MutexRelease(&g_bundleListMutex);
             return;
         }
     }
     bundleInfos_->PushFront(bundleInfo);
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
     return;
 }
 
@@ -94,13 +81,13 @@ bool BundleMap::Update(BundleInfo *bundleInfo)
         return false;
     }
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
 #else
-    MutexAcquire(BundleListMutex(), osWaitForever);
+    MutexAcquire(&g_bundleListMutex, BUNDLELIST_MUTEX_TIMEOUT);
 #endif
     auto newNode = new (std::nothrow) Node<BundleInfo *>(bundleInfo);
     if (newNode == nullptr) {
-        MutexRelease(BundleListMutex());
+        MutexRelease(&g_bundleListMutex);
         return false;
     }
     for (auto oldNode = bundleInfos_->Begin(); oldNode != bundleInfos_->End(); oldNode = oldNode->next_) {
@@ -113,13 +100,13 @@ bool BundleMap::Update(BundleInfo *bundleInfo)
             newNode->next_ = oldNode->next_;
             BundleInfoUtils::FreeBundleInfo(info);
             delete oldNode;
-            MutexRelease(BundleListMutex());
+            MutexRelease(&g_bundleListMutex);
             return true;
         }
     }
     delete newNode;
     bundleInfos_->PushFront(bundleInfo);
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
     return true;
 }
 
@@ -130,18 +117,18 @@ BundleInfo *BundleMap::Get(const char *bundleName) const
     }
 
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
 #else
-    MutexAcquire(BundleListMutex(), osWaitForever);
+    MutexAcquire(&g_bundleListMutex, BUNDLELIST_MUTEX_TIMEOUT);
 #endif
     for (auto node = bundleInfos_->Begin(); node != bundleInfos_->End(); node = node->next_) {
         BundleInfo *info = node->value_;
         if (info != nullptr && info->bundleName != nullptr && strcmp(info->bundleName, bundleName) == 0) {
-            MutexRelease(BundleListMutex());
+            MutexRelease(&g_bundleListMutex);
             return info;
         }
     }
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
     return nullptr;
 }
 
@@ -150,6 +137,7 @@ void BundleMap::GetCopyBundleInfo(uint32_t flags, const BundleInfo *bundleInfo, 
     if (bundleInfo == nullptr) {
         return;
     }
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     newBundleInfo.isSystemApp = bundleInfo->isSystemApp;
     newBundleInfo.versionCode = bundleInfo->versionCode;
     newBundleInfo.bundleName = bundleInfo->bundleName;
@@ -164,7 +152,6 @@ void BundleMap::GetCopyBundleInfo(uint32_t flags, const BundleInfo *bundleInfo, 
     newBundleInfo.moduleInfos = bundleInfo->moduleInfos;
     newBundleInfo.numOfModule = bundleInfo->numOfModule;
     newBundleInfo.appId = bundleInfo->appId;
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     newBundleInfo.isKeepAlive = bundleInfo->isKeepAlive;
     newBundleInfo.isNativeApp = bundleInfo->isNativeApp;
     newBundleInfo.uid = bundleInfo->uid;
@@ -177,12 +164,7 @@ void BundleMap::GetCopyBundleInfo(uint32_t flags, const BundleInfo *bundleInfo, 
         newBundleInfo.numOfAbility = 0;
     }
 #else
-    newBundleInfo.smallIconPath = bundleInfo->smallIconPath;
-    if (flags == GET_BUNDLE_WITH_ABILITIES) {
-        newBundleInfo.abilityInfo = bundleInfo->abilityInfo;
-    } else {
-        newBundleInfo.abilityInfo = nullptr;
-    }
+    BundleInfoUtils::CopyBundleInfo(static_cast<int32_t>(flags), &newBundleInfo, *bundleInfo);
 #endif
 }
 
@@ -192,12 +174,12 @@ uint8_t BundleMap::GetBundleInfos(int32_t flags, BundleInfo **bundleInfos, int32
         return ERR_APPEXECFWK_QUERY_PARAMETER_ERROR;
     }
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
 #else
-    MutexAcquire(BundleListMutex(), osWaitForever);
+    MutexAcquire(&g_bundleListMutex, BUNDLELIST_MUTEX_TIMEOUT);
 #endif
     if (bundleInfos_->IsEmpty()) {
-        MutexRelease(BundleListMutex());
+        MutexRelease(&g_bundleListMutex);
         return ERR_APPEXECFWK_QUERY_NO_INFOS;
     }
 
@@ -205,7 +187,7 @@ uint8_t BundleMap::GetBundleInfos(int32_t flags, BundleInfo **bundleInfos, int32
     if (infos == nullptr || memset_s(infos, sizeof(BundleInfo) * bundleInfos_->Size(), 0,
         sizeof(BundleInfo) * bundleInfos_->Size()) != EOK) {
         AdapterFree(infos);
-        MutexRelease(BundleListMutex());
+        MutexRelease(&g_bundleListMutex);
         return ERR_APPEXECFWK_QUERY_INFOS_INIT_ERROR;
     }
     *bundleInfos = infos;
@@ -215,7 +197,7 @@ uint8_t BundleMap::GetBundleInfos(int32_t flags, BundleInfo **bundleInfos, int32
     }
 
     *len = bundleInfos_->Size();
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
     return ERR_OK;
 }
 
@@ -236,12 +218,12 @@ uint8_t BundleMap::GetBundleInfosNoReplication(int32_t flags, BundleInfo **bundl
         return ERR_APPEXECFWK_QUERY_PARAMETER_ERROR;
     }
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
 #else
-    MutexAcquire(BundleListMutex(), osWaitForever);
+    MutexAcquire(&g_bundleListMutex, BUNDLELIST_MUTEX_TIMEOUT);
 #endif
     if (bundleInfos_->IsEmpty()) {
-        MutexRelease(BundleListMutex());
+        MutexRelease(&g_bundleListMutex);
         return ERR_APPEXECFWK_QUERY_NO_INFOS;
     }
 
@@ -249,7 +231,7 @@ uint8_t BundleMap::GetBundleInfosNoReplication(int32_t flags, BundleInfo **bundl
     if (infos == nullptr || memset_s(infos, sizeof(BundleInfo) * bundleInfos_->Size(), 0,
         sizeof(BundleInfo) * bundleInfos_->Size()) != EOK) {
         AdapterFree(infos);
-        MutexRelease(BundleListMutex());
+        MutexRelease(&g_bundleListMutex);
         return ERR_APPEXECFWK_QUERY_INFOS_INIT_ERROR;
     }
     *bundleInfos = infos;
@@ -259,7 +241,7 @@ uint8_t BundleMap::GetBundleInfosNoReplication(int32_t flags, BundleInfo **bundl
     }
 
     *len = bundleInfos_->Size();
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
     return ERR_OK;
 }
 
@@ -277,44 +259,6 @@ uint8_t BundleMap::GetBundleInfo(const char *bundleName, int32_t flags, BundleIn
     GetCopyBundleInfo(flags, specialBundleInfo, bundleInfo);
     return ERR_OK;
 }
-
-#ifdef __LITEOS_M__
-uint8_t BundleMap::GetBundleSnapshot(const char *bundleName, BundleInfo &out) const
-{
-    if (bundleName == nullptr) {
-        return ERR_APPEXECFWK_QUERY_PARAMETER_ERROR;
-    }
-    if (MutexAcquire(BundleListMutex(), BUNDLELIST_MUTEX_TIMEOUT) != osOK) {
-        return ERR_APPEXECFWK_INVOKE_ERROR;
-    }
-    if (bundleInfos_ == nullptr) {
-        MutexRelease(BundleListMutex());
-        return ERR_APPEXECFWK_OBJECT_NULL;
-    }
-    for (auto node = bundleInfos_->Begin(); node != bundleInfos_->End(); node = node->next_) {
-        const BundleInfo *info = node->value_;
-        if (info == nullptr || info->bundleName == nullptr || strcmp(info->bundleName, bundleName) != 0) {
-            continue;
-        }
-        BundleInfoUtils::CopyBundleInfo(0, &out, *info);
-        bool complete = out.bundleName != nullptr && (info->versionName == nullptr || out.versionName != nullptr) &&
-            (info->codePath == nullptr || out.codePath != nullptr) &&
-            (info->dataPath == nullptr || out.dataPath != nullptr) &&
-            (info->numOfModule == 0 || (info->moduleInfos != nullptr && out.moduleInfos != nullptr));
-        for (int32_t i = 0; complete && i < info->numOfModule; ++i) {
-            complete = info->moduleInfos[i].moduleName == nullptr || out.moduleInfos[i].moduleName != nullptr;
-        }
-        MutexRelease(BundleListMutex());
-        if (!complete) {
-            ClearBundleInfo(&out);
-            return ERR_APPEXECFWK_QUERY_INFOS_INIT_ERROR;
-        }
-        return ERR_OK;
-    }
-    MutexRelease(BundleListMutex());
-    return ERR_APPEXECFWK_QUERY_NO_INFOS;
-}
-#endif
 
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 const BundleInfo *BundleMap::FindUniqueBundleForUidLocked(int32_t uid) const
@@ -340,16 +284,16 @@ uint8_t BundleMap::GetBundleInfoForCaller(int32_t uid, QueryAccess access, const
     BundleInfo &out) const
 {
     // Resolve the caller and copy the authorized record under the same lock.
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
     const BundleInfo *caller = FindUniqueBundleForUidLocked(uid);
     if (caller == nullptr || caller->bundleName == nullptr || bundleName == nullptr) {
-        MutexRelease(BundleListMutex());
+        MutexRelease(&g_bundleListMutex);
         return ERR_APPEXECFWK_PERMISSION_DENIED;
     }
     const BundleInfo *match = caller;
     if (strcmp(caller->bundleName, bundleName) != 0) {
         if (access != QueryAccess::PRIVILEGED && !(access == QueryAccess::SYSTEM_APP && caller->isSystemApp)) {
-            MutexRelease(BundleListMutex());
+            MutexRelease(&g_bundleListMutex);
             return ERR_APPEXECFWK_PERMISSION_DENIED;
         }
         match = nullptr;
@@ -361,16 +305,17 @@ uint8_t BundleMap::GetBundleInfoForCaller(int32_t uid, QueryAccess access, const
             }
         }
         if (match == nullptr) {
-            MutexRelease(BundleListMutex());
+            MutexRelease(&g_bundleListMutex);
             return ERR_APPEXECFWK_QUERY_NO_INFOS;
         }
     }
     BundleInfoUtils::CopyBundleInfo(flags, &out, *match);
     const bool complete = out.bundleName != nullptr && (match->versionName == nullptr || out.versionName != nullptr) &&
-        (match->dataPath == nullptr || out.dataPath != nullptr) && (match->codePath == nullptr || out.codePath != nullptr) &&
+        (match->dataPath == nullptr || out.dataPath != nullptr) &&
+        (match->codePath == nullptr || out.codePath != nullptr) &&
         (match->numOfModule == 0 || out.moduleInfos != nullptr) &&
         (flags != GET_BUNDLE_WITH_ABILITIES || match->numOfAbility == 0 || out.abilityInfos != nullptr);
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
     if (!complete) {
         ClearBundleInfo(&out);
         return ERR_APPEXECFWK_QUERY_INFOS_INIT_ERROR;
@@ -381,12 +326,12 @@ uint8_t BundleMap::GetBundleInfoForCaller(int32_t uid, QueryAccess access, const
 uint8_t BundleMap::GetUniqueBundleNameForUid(int32_t uid, char *&bundleName) const
 {
     bundleName = nullptr;
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
     const BundleInfo *match = FindUniqueBundleForUidLocked(uid);
     if (match != nullptr && match->bundleName != nullptr && match->bundleName[0] != '\0') {
         bundleName = Utils::Strdup(match->bundleName);
     }
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
     return bundleName == nullptr ? ERR_APPEXECFWK_QUERY_NO_INFOS : ERR_OK;
 }
 #endif
@@ -397,43 +342,33 @@ void BundleMap::Erase(const char *bundleName)
         return;
     }
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
 #else
-    MutexAcquire(BundleListMutex(), osWaitForever);
+    MutexAcquire(&g_bundleListMutex, BUNDLELIST_MUTEX_TIMEOUT);
 #endif
     for (auto node = bundleInfos_->Begin(); node != bundleInfos_->End(); node = node->next_) {
         BundleInfo *info = node->value_;
         if (info->bundleName != nullptr && strcmp(info->bundleName, bundleName) == 0) {
             BundleInfoUtils::FreeBundleInfo(info);
             bundleInfos_->Remove(node);
-            MutexRelease(BundleListMutex());
+            MutexRelease(&g_bundleListMutex);
             return;
         }
     }
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
 }
 
 void BundleMap::EraseAll()
 {
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-    MutexAcquire(BundleListMutex(), 0);
+    MutexAcquire(&g_bundleListMutex, 0);
 #else
-    MutexAcquire(BundleListMutex(), osWaitForever);
+    MutexAcquire(&g_bundleListMutex, BUNDLELIST_MUTEX_TIMEOUT);
 #endif
     for (auto node = bundleInfos_->Begin(); node != bundleInfos_->End(); node = node->next_) {
         BundleInfoUtils::FreeBundleInfo(node->value_);
     }
     bundleInfos_->RemoveAll();
-    MutexRelease(BundleListMutex());
+    MutexRelease(&g_bundleListMutex);
 }
 }  // namespace OHOS
-
-#ifdef __LITEOS_M__
-extern "C" uint8_t GetSliteBundleSnapshot(const char *bundleName, BundleInfo *bundleInfo)
-{
-    if (bundleInfo == nullptr) {
-        return ERR_APPEXECFWK_QUERY_PARAMETER_ERROR;
-    }
-    return OHOS::BundleMap::GetInstance()->GetBundleSnapshot(bundleName, *bundleInfo);
-}
-#endif

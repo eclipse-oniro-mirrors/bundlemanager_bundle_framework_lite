@@ -14,7 +14,6 @@
  */
 
 #include "bundlems_slite_client.h"
-#include "bundle_self_info.h"
 
 #include "adapter.h"
 #include "appexecfwk_errors.h"
@@ -58,47 +57,71 @@ bool BundleMsClient::Initialize() const
     return false;
 }
 
-static bool SendSliteBundleRequest(const char *target, bool uninstall, bool keepData, InstallerCallback callback,
-    bool reportFinalResult)
+bool BundleMsClient::Install(const char *hapPath, const InstallParam *installParam,
+    InstallerCallback installerCallback) const
 {
-    auto *service = BundleMgrService::GetInstance();
-    if (service == nullptr || target == nullptr || strlen(target) >= MAX_PATH_LEN) {
+    BundleMgrService *service = BundleMgrService::GetInstance();
+    if (service == nullptr) {
         return false;
     }
-    auto *data = static_cast<Bmsbuff *>(AdapterMalloc(sizeof(Bmsbuff)));
+    if (hapPath == nullptr) {
+        return false;
+    }
+    int len = strlen(hapPath);
+    if (len >= MAX_PATH_LEN) {
+        return false;
+    }
+    Bmsbuff *data = static_cast<Bmsbuff *>(AdapterMalloc(sizeof(Bmsbuff)));
     if (data == nullptr) {
         return false;
     }
-    if (memcpy_s(data->bundleParameter, MAX_PATH_LEN, target, strlen(target) + 1) != 0) {
+    if (memcpy_s(data->bundleParameter, MAX_PATH_LEN, hapPath, len + 1) != 0) {
         AdapterFree(data);
         return false;
     }
-    data->bundleInstallerCallback = callback;
-    data->keepData = keepData;
-    data->reportFinalResult = reportFinalResult;
+    data->bundleInstallerCallback = installerCallback;
     Request request = {
-        .msgId = static_cast<int16>(uninstall ? BMS_UNINSTALL_MSG : BMS_INSTALL_MSG),
+        .msgId = BMS_INSTALL_MSG,
         .len = sizeof(Bmsbuff),
         .data = data,
         .msgValue = 0,
     };
-    if (SAMGR_SendRequest(service->GetIdentity(), &request, nullptr) != ERR_OK) {
+
+    int32_t ret = SAMGR_SendRequest(service->GetIdentity(), &request, nullptr);
+    return ret == ERR_OK;
+}
+
+bool BundleMsClient::Uninstall (const char *bundleName, const InstallParam *installParam,
+    InstallerCallback installerCallback) const
+{
+    BundleMgrService *service = BundleMgrService::GetInstance();
+    if (service == nullptr) {
+        return false;
+    }
+    if (bundleName == nullptr) {
+        return false;
+    }
+    int len = strlen(bundleName);
+    if (len >= MAX_PATH_LEN) {
+        return false;
+    }
+    Bmsbuff *data = static_cast<Bmsbuff *>(AdapterMalloc(sizeof(Bmsbuff)));
+    if (data == nullptr) {
+        return false;
+    }
+    if (memcpy_s(data->bundleParameter, MAX_PATH_LEN, bundleName, len + 1) != 0) {
         AdapterFree(data);
         return false;
     }
-    return true;
-}
-
-bool BundleMsClient::Install(const char *hapPath, const InstallParam *installParam,
-    InstallerCallback installerCallback) const
-{
-    return SendSliteBundleRequest(hapPath, false, false, installerCallback, false);
-}
-
-bool BundleMsClient::Uninstall(const char *bundleName, const InstallParam *installParam,
-    InstallerCallback installerCallback) const
-{
-    return SendSliteBundleRequest(bundleName, true, false, installerCallback, false);
+    data->bundleInstallerCallback = installerCallback;
+    Request request = {
+        .msgId = BMS_UNINSTALL_MSG,
+        .len = sizeof(Bmsbuff),
+        .data = data,
+        .msgValue = 0,
+    };
+    int32_t ret = SAMGR_SendRequest(service->GetIdentity(), &request, nullptr);
+    return ret == ERR_OK;
 }
 
 bool BundleMsClient::RegisterInstallerCallback (InstallerCallback installerCallback) const
@@ -266,9 +289,3 @@ void BundleMsClient::SetPreAppInfo(PreAppList *list) const
     bmsProxy_->SetPreAppInfo(list);
 }
 } //  namespace OHOS
-
-extern "C" bool SubmitSliteBundleOperation(const char *target, bool uninstall, bool keepData,
-    InstallerCallback callback)
-{
-    return OHOS::SendSliteBundleRequest(target, uninstall, keepData, callback, true);
-}

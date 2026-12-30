@@ -46,6 +46,7 @@ private:
 
     static int32_t RegisterCallbackInvoke(IpcIo *req);
     static int32_t ExtractHapInvoke(IpcIo *req);
+    static int32_t ExtractBinHapInvoke(IpcIo *req);
     static int32_t RenameFileInvoke(IpcIo *req);
     static int32_t CreatePermissionInvoke(IpcIo *req);
     static int32_t CreateDataDirectoryInvoke(IpcIo *req);

@@ -32,7 +32,7 @@
 #include "cstdio"
 #include "dirent.h"
 #include "fcntl.h"
-#include "los_tick.h"
+#include "cmsis_os2.h"
 #include "sys/stat.h"
 #include "unistd.h"
 #endif
@@ -440,8 +440,7 @@ cJSON *BundleUtil::GetJsonStream(const char *path)
     return root;
 }
 
-bool BundleUtil::CheckBundleJsonIsValid(const char *bundleName, char **codePath, char **appId, int32_t &versionCode,
-    uint32_t *hapSize, int64_t *hapMtime)
+bool BundleUtil::CheckBundleJsonIsValid(const char *bundleName, char **codePath, char **appId, int32_t &versionCode)
 {
     if (bundleName == nullptr || codePath == nullptr || appId == nullptr) {
 #ifdef APP_PLATFORM_WATCHGT
@@ -531,15 +530,6 @@ bool BundleUtil::CheckBundleJsonIsValid(const char *bundleName, char **codePath,
         return false;
     }
 
-    if (hapSize != nullptr) {
-        item = cJSON_GetObjectItem(object, JSON_SUB_KEY_HAPSIZE);
-        *hapSize = cJSON_IsNumber(item) ? static_cast<uint32_t>(item->valuedouble) : 0;
-    }
-    if (hapMtime != nullptr) {
-        item = cJSON_GetObjectItem(object, JSON_SUB_KEY_HAPMTIME);
-        *hapMtime = cJSON_IsNumber(item) ? static_cast<int64_t>(item->valuedouble) : 0;
-    }
-
     cJSON_Delete(object);
     return true;
 }
@@ -618,16 +608,7 @@ cJSON *BundleUtil::ConvertInstallRecordToJson(const InstallRecord &installRecord
     (cJSON_AddNumberToObject(root, JSON_SUB_KEY_UID, installRecord.uid) == nullptr) ||
     (cJSON_AddNumberToObject(root, JSON_SUB_KEY_GID, installRecord.gid) == nullptr) ||
 #endif
-#ifndef __LITEOS_M__
-    (cJSON_AddNumberToObject(root, JSON_SUB_KEY_HAPSIZE, installRecord.hapSize) == nullptr) ||
-    (cJSON_AddNumberToObject(root, JSON_SUB_KEY_HAPMTIME, static_cast<double>(installRecord.hapMtime)) == nullptr) ||
-#endif
     (cJSON_AddStringToObject(root, JSON_SUB_KEY_CODEPATH, installRecord.codePath) == nullptr)) {
-        cJSON_Delete(root);
-        return nullptr;
-    }
-    if (installRecord.fingerprint != nullptr && installRecord.fingerprint[0] != '\0' &&
-        cJSON_AddStringToObject(root, JSON_SUB_KEY_FINGERPRINT, installRecord.fingerprint) == nullptr) {
         cJSON_Delete(root);
         return nullptr;
     }
@@ -642,7 +623,7 @@ void BundleUtil::CreateRandStr(char *str, uint32_t len)
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     srand(time(NULL));
 #else
-    srand(LOS_TickCountGet());
+    srand(osKernelGetTickCount());
 #endif
     uint32_t i;
     for (i = 0; i < len - 1; ++i) {
@@ -659,57 +640,6 @@ void BundleUtil::CreateRandStr(char *str, uint32_t len)
         }
     }
     str[i] = '\0';
-}
-
-char *BundleUtil::GetRootDir(const char *dir, int32_t index)
-{
-    char *rootDir = reinterpret_cast<char *>(UI_Malloc((index + 1) * sizeof(char)));
-    if (rootDir == nullptr) {
-        return nullptr;
-    }
-    errno_t err = strncpy_s(rootDir, index + 1, dir, index);
-    if (err != EOK) {
-        UI_Free(rootDir);
-        return nullptr;
-    }
-    return rootDir;
-}
-
-bool BundleUtil::MkDirs(const char *dir)
-{
-    if (IsDir(dir)) {
-        return true;
-    }
-    if (strlen(dir) > PATH_LENGTH) {
-        return false;
-    }
-    int32_t len = strlen(dir);
-    char *rootDir = nullptr;
-    bool isRootDirExists = true;
-    for (int32_t i = 1; i < len; i++) {
-        if (dir[i] != '/') {
-            continue;
-        }
-        rootDir = GetRootDir(dir, i);
-        if (rootDir == nullptr) {
-            return false;
-        }
-        if (isRootDirExists) {
-            if (IsDir(rootDir)) {
-                UI_Free(rootDir);
-                rootDir = nullptr;
-                continue;
-            }
-            isRootDirExists = false;
-        }
-        if (mkdir(rootDir, S_IREAD | S_IWRITE) < 0) {
-            UI_Free(rootDir);
-            return false;
-        }
-        UI_Free(rootDir);
-        rootDir = nullptr;
-    }
-    return (mkdir(dir, S_IREAD | S_IWRITE) < 0) ? false : true;
 }
 
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
@@ -870,6 +800,52 @@ bool BundleUtil::DeleteUidInfoFromJson(const char *bundleName)
     return true;
 }
 #else
+bool BundleUtil::MkDirs(const char *dir)
+{
+    if (IsDir(dir)) {
+        return true;
+    }
+    if (strlen(dir) > PATH_LENGTH) {
+#ifdef APP_PLATFORM_WATCHGT
+        HILOG_ERROR(HILOG_MODULE_AAFWK, "[BMS] MkDirs failed, path is too long");
+#endif
+        return false;
+    }
+    int32_t len = strlen(dir);
+    char *rootDir = nullptr;
+    bool isRootDirExists = true;
+    for (int32_t i = 1; i < len; i++) {
+        if (dir[i] != '/') {
+            continue;
+        }
+        rootDir = GetRootDir(dir, i);
+        if (rootDir == nullptr) {
+#ifdef APP_PLATFORM_WATCHGT
+            HILOG_ERROR(HILOG_MODULE_AAFWK, "[BMS] MkDirs failed, rootDir is null");
+#endif
+            return false;
+        }
+        if (isRootDirExists) {
+            if (IsDir(rootDir)) {
+                UI_Free(rootDir);
+                rootDir = nullptr;
+                continue;
+            }
+            isRootDirExists = false;
+        }
+        if (mkdir(rootDir, S_IREAD | S_IWRITE) < 0) {
+            UI_Free(rootDir);
+#ifdef APP_PLATFORM_WATCHGT
+            HILOG_ERROR(HILOG_MODULE_AAFWK, "[BMS] make rootDir failed");
+#endif
+            return false;
+        }
+        UI_Free(rootDir);
+        rootDir = nullptr;
+    }
+    return (mkdir(dir, S_IREAD | S_IWRITE) < 0) ? false : true;
+}
+
 bool BundleUtil::RemoveDir(const char *path)
 {
     if (!IsDir(path)) {
@@ -957,6 +933,20 @@ bool BundleUtil::RenameFile(const char *oldFile, const char *newFile)
     }
 #endif
     return true;
+}
+
+char *BundleUtil::GetRootDir(const char *dir, int32_t index)
+{
+    char *rootDir = reinterpret_cast<char *>(UI_Malloc((index + 1) * sizeof(char)));
+    if (rootDir == nullptr) {
+        return nullptr;
+    }
+    errno_t err = strncpy_s(rootDir, index + 1, dir, index);
+    if (err != EOK) {
+        UI_Free(rootDir);
+        return nullptr;
+    }
+    return rootDir;
 }
 
 bool BundleUtil::CheckDirIsEmpty(const char *dirPath, List<char *>* list)

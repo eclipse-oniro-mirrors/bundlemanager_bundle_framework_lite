@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -27,6 +27,7 @@ extern "C" {
 #include "bundle_util.h"
 #include "bundlems_log.h"
 #include "fcntl.h"
+// Only the Mini installer uses GtManagerService. Small delegates extraction to bundle_daemon.
 #ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 #include "gt_bundle_manager_service.h"
 #endif
@@ -56,6 +57,7 @@ uint8_t GtBundleExtractor::ExtractFileDataPos(int32_t fp, uint64_t &filePos)
     return ERR_OK;
 }
 
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 uint8_t GtBundleExtractor::ExtractHap(const char *codePath, const char *bundleName, int32_t fp, uint32_t totalFileSize,
     uint8_t bundleStyle)
 {
@@ -88,6 +90,7 @@ uint8_t GtBundleExtractor::ExtractHap(const char *codePath, const char *bundleNa
     }
     return ERR_OK;
 }
+#endif
 
 char *GtBundleExtractor::ExtractHapProfile(int32_t fp, uint32_t totalFileSize)
 {
@@ -135,6 +138,7 @@ char *GtBundleExtractor::ExtractHapProfile(int32_t fp, uint32_t totalFileSize)
     return nullptr;
 }
 
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 bool GtBundleExtractor::ExtractResourceFile(const char *path, int32_t fp, uint32_t totalFileSize)
 {
     char *fileName = nullptr;
@@ -185,7 +189,6 @@ bool GtBundleExtractor::ExtractResourceFile(const char *path, int32_t fp, uint32
     return true;
 }
 
-#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 uint8_t GtBundleExtractor::ExtractInstallMsg(
     const char *path, char **bundleName, char **label, char **smallIconPath, char **bigIconPath, uint8_t &actionService)
 {
@@ -253,7 +256,6 @@ uint8_t GtBundleExtractor::ParseBundleInfoGetActionService(const char *bundleNam
     uint8_t actionService = FindSkillService(bundleInfo->abilityInfo);
     return actionService;
 }
-#endif // OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 uint8_t GtBundleExtractor::FindSkillService(AbilityInfo *abilityInfo)
 {
     if (abilityInfo == nullptr) {
@@ -280,6 +282,7 @@ uint8_t GtBundleExtractor::CompareStringArray(char *actions[], int count)
     }
     return 0;
 }
+#endif
 
 uint8_t GtBundleExtractor::ExtractBundleParam(const char *path, int32_t &fpStart, char **bundleName)
 {

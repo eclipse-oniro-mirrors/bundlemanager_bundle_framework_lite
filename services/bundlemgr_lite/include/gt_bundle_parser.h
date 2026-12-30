@@ -25,10 +25,12 @@
 namespace OHOS {
 class GtBundleParser {
 public:
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static bool ParseBundleAttr(const char *path, char **bundleName, int32_t &versionCode);
     static BundleInfo *ParseHapProfile(const char *path, BundleRes *bundleRes);
     static uint8_t ConvertResInfoToBundleInfo(const char *path, uint32_t labelId, uint32_t iconId,
         BundleInfo *bundleInfo);
+#endif
     static uint8_t ParseHapProfile(int32_t fp, uint32_t fileSize, Permissions &permissions, BundleRes &bundleRes,
         BundleInfo **bundleInfo);
 private:
@@ -39,9 +41,11 @@ private:
     static bool IsNativeApp(const cJSON *moduleObject, const cJSON *abilityObjects);
 #endif
     static uint8_t CheckApi10Version(int32_t compatibleApiVersion);
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     static BundleInfo *CreateBundleInfo(const char *path, const BundleProfile &bundleProfile,
         const BundleRes &bundleRes);
     static bool ConvertIconResToBundleInfo(const char *resPath, uint32_t iconId, BundleInfo *bundleInfo);
+#endif
     static uint8_t ParseModuleInfo(const cJSON *moduleObject, BundleProfile &bundleProfile, BundleRes &bundleRes);
     static uint8_t ParseAbilityInfo(const cJSON *abilityInfoObjects, BundleProfile &bundleProfile,
         BundleRes &bundleRes);

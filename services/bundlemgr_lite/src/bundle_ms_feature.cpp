@@ -280,10 +280,16 @@ uint8_t BundleMsFeature::GetInnerBundleInfo(const uint8_t funcId, IpcIo *req, Ip
     if (uid < 0) {
         return ERR_APPEXECFWK_PERMISSION_DENIED;
     }
+    const BundleMap::QueryAccess access = GetQueryAccess(uid, funcId);
+    // Native SDK callers must hold GET_BUNDLE_INFO or GET_BUNDLE_INFO_PRIVILEGED,
+    // including for self queries (BDL-001).
+    if (funcId == GET_NATIVE_BUNDLE_INFO && access == BundleMap::QueryAccess::SELF_ONLY) {
+        return ERR_APPEXECFWK_PERMISSION_DENIED;
+    }
     // Keep the existing system-service path for legacy framework requests only.
     if (funcId != GET_BUNDLE_INFO || static_cast<uint32_t>(uid) >= BASE_SYS_VEN_UID) {
         uint8_t result = BundleMap::GetInstance()->GetBundleInfoForCaller(
-            uid, GetQueryAccess(uid, funcId), bundleName, flag, bundleInfo);
+            uid, access, bundleName, flag, bundleInfo);
         if (result != ERR_OK) {
             return result;
         }

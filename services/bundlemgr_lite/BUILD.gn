@@ -1,4 +1,4 @@
-# Copyright (c) 2020 Huawei Device Co., Ltd.
+# Copyright (c) 2020-2026 Huawei Device Co., Ltd.
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -59,10 +59,6 @@ if (ohos_kernel_type == "liteos_m") {
       "//build/lite/config/component/cJSON:cjson_static",
       "//third_party/jerryscript/jerry-core:jerry-core_static",
     ]
-
-    if (bundle_framework_lite_enable_ohos_bundle_manager_service) {
-      deps += [ "//third_party/mbedtls:mbedtls" ]
-    }
 
     include_dirs = [
       "${appexecfwk_lite_path}/services/bundlemgr_lite/include",
@@ -150,6 +146,7 @@ if (ohos_kernel_type == "liteos_m") {
       "${appexecfwk_lite_path}/utils/bundle_lite",
       "${samgr_lite_path}/interfaces/kits/registry",
       "${samgr_lite_path}/interfaces/kits/samgr",
+      "${startup_path}/init/interfaces/innerkits/include/syspara",
       "//third_party/cJSON",
       "//third_party/zlib",
       "//third_party/zlib/contrib/minizip",
@@ -157,7 +154,6 @@ if (ohos_kernel_type == "liteos_m") {
       "${permission_lite_path}/services/pms/include",
       "${appverify_lite_path}/include",
       "//third_party/bounds_checking_function/include",
-      "${startup_path}/init/interfaces/innerkits/include/syspara",
       "${utils_lite_path}/include",
       "${utils_lite_path}/memory",
       "include",
@@ -167,10 +163,10 @@ if (ohos_kernel_type == "liteos_m") {
       "${appexecfwk_lite_path}/frameworks/bundle_lite:bundle",
       "${appverify_lite_path}:verify",
       "${permission_lite_path}/services/pms:pms_target",
-      "//third_party/mbedtls:mbedtls",
       "${hilog_lite_path}/frameworks/featured:hilog_shared",
       "${resource_management_lite_path}/frameworks/resmgr_lite:global_resmgr",
       "${samgr_lite_path}/samgr:samgr",
+      "${startup_path}/init/interfaces/innerkits:libbegetutil",
       "//build/lite/config/component/cJSON:cjson_shared",
       "//build/lite/config/component/zlib:zlib_shared",
     ]

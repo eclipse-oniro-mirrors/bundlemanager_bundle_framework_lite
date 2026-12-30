@@ -38,9 +38,6 @@ public:
     uint8_t GetBundleInfosInner(List<BundleInfo *> &bundleInfos) const;
     uint8_t GetBundleInfosNoReplication(int32_t flags, BundleInfo **bundleInfos, int32_t *len) const;
     uint8_t GetBundleInfo(const char *bundleName, int32_t flags, BundleInfo &bundleInfo) const;
-#ifdef __LITEOS_M__
-    uint8_t GetBundleSnapshot(const char *bundleName, BundleInfo &bundleInfo) const;
-#endif
 #ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
     enum class QueryAccess { SELF_ONLY, SYSTEM_APP, PRIVILEGED };
     uint8_t GetBundleInfoForCaller(int32_t uid, QueryAccess access, const char *bundleName, int32_t flags,

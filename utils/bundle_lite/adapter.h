@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -38,30 +38,23 @@
         } \
     } while (0)
 
+#ifdef __cplusplus
+constexpr auto UI_Malloc = &malloc;
+
+template<typename T>
+inline void UI_Free(T *&ptr)
+{
+    if (ptr != nullptr) {
+        (void) free((void *)ptr);
+        ptr = nullptr;
+    }
+}
+#endif
+
 // mutex operation define
 #define MutexDelete(a) pthread_mutex_destroy(a)
 #define MutexAcquire(a, b) pthread_mutex_lock(a)
 #define MutexRelease(a) pthread_mutex_unlock(a)
-
-// Aliases for GT bundle extractor compatibility (mini .bin format parsing)
-#define UI_Malloc(a) malloc(a)
-#define UI_Free(a) \
-    do { \
-        if ((a) != nullptr) { \
-            (void) free((void *)(a)); \
-            a = nullptr; \
-        } \
-    } while (0)
-#define Free(a) \
-    do { \
-        if ((a) != nullptr) { \
-            (void) free((void *)(a)); \
-            a = nullptr; \
-        } \
-    } while (0)
-#define RecordAbiityInfoEvt(code1)
-#define SvrFree AdapterFree
-#define SvrMalloc AdapterMalloc
 
 #else // __LITEOS_M__
 #include "stdint.h"
