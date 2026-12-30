@@ -14,6 +14,9 @@
     "component": {
         "name": "bundle_framework_lite",
         "subsystem": "bundlemanager",
+        "syscap": [
+            "SystemCapability.BundleManager.BundleFramework.Lite"
+        ],
         "features": [
             "bundle_framework_lite_enable_ohos_bundle_manager_service_permission",
             "bundle_framework_lite_enable_ohos_bundle_manager_service",
