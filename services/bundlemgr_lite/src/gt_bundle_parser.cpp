@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -38,11 +38,13 @@
 namespace OHOS {
 const int32_t BASE_API_VERSION = 3;
 const int32_t API_VERSION_MASK = 1000;
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 const char *DEVICE_API_VERSION_KEY = "const.product.os.dist.apiversion";
 const int32_t DEVICE_API_VERSION_LEN = 16;
 const int32_t DEVICE_API_VERSION_MINI_LEN = 5;
 const int32_t STRTOL_DECIMALISM_FLAG = 10;
 const char STRING_END_FLAG = '\0';
+#endif
 
 int32_t GtBundleParser::ParseValue(const cJSON *object, const char *key, int32_t defaultValue)
 {
@@ -90,6 +92,7 @@ cJSON *GtBundleParser::ParseValue(const cJSON *object, const char *key, cJSON *d
     return defaultValue;
 }
 
+#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 bool GtBundleParser::ParseBundleAttr(const char *path, char **bundleName, int32_t &versionCode)
 {
     if (!BundleUtil::CheckRealPath(path)) {
@@ -147,7 +150,6 @@ bool GtBundleParser::ParseBundleAttr(const char *path, char **bundleName, int32_
     return true;
 }
 
-#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 BundleInfo *GtBundleParser::ParseHapProfile(const char *path, BundleRes *bundleRes)
 {
     if (!BundleUtil::CheckRealPath(path) || bundleRes == nullptr) {
@@ -189,7 +191,7 @@ BundleInfo *GtBundleParser::ParseHapProfile(const char *path, BundleRes *bundleR
     cJSON_Delete(root);
     return bundleInfo;
 }
-#endif // OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+#endif
 
 uint8_t GtBundleParser::ParseJsonInfo(const cJSON *appObject, const cJSON *configObject, const cJSON *moduleObject,
     BundleProfile &bundleProfile, BundleRes &bundleRes)
@@ -220,6 +222,19 @@ uint8_t GtBundleParser::ParseJsonInfo(const cJSON *appObject, const cJSON *confi
     // check apiVersion
     uint8_t checkRet = CheckApiVersion(appObject, bundleProfile);
     CHECK_IS_TRUE((checkRet == ERR_OK), ERR_APPEXECFWK_INSTALL_FAILED_PARSE_API_VERSION_ERROR);
+
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    // parse keepAlive from deviceConfig.default
+    cJSON *defaultObject = ParseValue(configObject, PROFILE_KEY_DEVICECONFIG_DEFAULT, nullptr);
+    cJSON *keepAliveObject = nullptr;
+    if (defaultObject != nullptr) {
+        keepAliveObject = cJSON_GetObjectItem(defaultObject, PROFILE_KEY_KEEPALIVE);
+    }
+    if (keepAliveObject != nullptr && !cJSON_IsBool(keepAliveObject)) {
+        return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_KEEPALIVE_ERROR;
+    }
+    bundleProfile.isKeepAlive = (keepAliveObject == nullptr) ? false : cJSON_IsTrue(keepAliveObject);
+#endif
 
     uint8_t errorCode = ParseModuleInfo(moduleObject, bundleProfile, bundleRes);
     return errorCode;
@@ -254,6 +269,12 @@ uint8_t GtBundleParser::CheckApiVersion(const cJSON *appObject, BundleProfile &b
 
 uint8_t GtBundleParser::CheckApi10Version(int32_t compatibleApiVersion)
 {
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+    // Skip the device API comparison because the system does not provision this parameter.
+    HILOG_WARN(HILOG_MODULE_APP, "[BMS] skip api version check, compatible: %{public}d",
+        compatibleApiVersion);
+    return ERR_OK;
+#else
     int32_t apiLevel = GetSdkApiVersion();
     char value[DEVICE_API_VERSION_LEN] = {0};
     int32_t ret = GetParameter(DEVICE_API_VERSION_KEY, "", value, DEVICE_API_VERSION_LEN);
@@ -267,7 +288,23 @@ uint8_t GtBundleParser::CheckApi10Version(int32_t compatibleApiVersion)
     int32_t deviceVersion = apiVersion * API_VERSION_MASK + apiLevel;
     CHECK_IS_TRUE((deviceVersion >= compatibleApiVersion), ERR_APPEXECFWK_INSTALL_FAILED_PARSE_API_VERSION_ERROR);
     return ERR_OK;
+#endif
 }
+
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+// Small includes the declared device types when it serializes module information for callers.
+static void SetModuleDeviceTypes(const cJSON *deviceTypes, ModuleInfo &moduleInfo)
+{
+    int32_t deviceTypeIndex = 0;
+    cJSON *deviceTypeItem = nullptr;
+    cJSON_ArrayForEach(deviceTypeItem, deviceTypes) {
+        if (deviceTypeIndex >= DEVICE_TYPE_SIZE) {
+            break;
+        }
+        moduleInfo.deviceType[deviceTypeIndex++] = deviceTypeItem->valuestring;
+    }
+}
+#endif
 
 uint8_t GtBundleParser::ParseModuleInfo(const cJSON *moduleObject, BundleProfile &bundleProfile, BundleRes &bundleRes)
 {
@@ -276,6 +313,9 @@ uint8_t GtBundleParser::ParseModuleInfo(const cJSON *moduleObject, BundleProfile
     if (!CheckDeviceTypeIsValid(object)) {
         return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_DEVICETYPE_ERROR;
     }
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+    SetModuleDeviceTypes(object, bundleProfile.moduleInfo);
+#endif
     // parse distro
     object = ParseValue(moduleObject, PROFILE_KEY_MODULE_DISTRO, nullptr);
     CHECK_NULL(object, ERR_APPEXECFWK_INSTALL_FAILED_PARSE_DISTRO_ERROR);
@@ -302,6 +342,11 @@ uint8_t GtBundleParser::ParseModuleInfo(const cJSON *moduleObject, BundleProfile
     if (!result) {
         return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_DISTRO_MODULETYPE_ERROR;
     }
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+    // moduleType and deliveryWithInstall are mandatory fields of moduleInfo serialization on small system
+    bundleProfile.moduleInfo.moduleType = moduleType;
+    bundleProfile.moduleInfo.isDeliveryInstall = cJSON_IsTrue(deliveryObject);
+#endif
     // parse ability
     cJSON *abilityObjects = ParseValue(moduleObject, PROFILE_KEY_MODULE_ABILITIES, nullptr);
     CHECK_NULL(abilityObjects, ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITIES_ERROR);
@@ -309,21 +354,32 @@ uint8_t GtBundleParser::ParseModuleInfo(const cJSON *moduleObject, BundleProfile
         return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITIES_ERROR;
     }
 #if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
-    // parse srcLanguage: explicit declaration takes priority over js array
-    char *srcLanguage = ParseValue(moduleObject, PROFILE_KEY_SRC_LANGUAGE);
-    if (srcLanguage != nullptr && strcmp(srcLanguage, SRC_LANGUAGE_C) == 0) {
-        bundleProfile.isNativeApp = true;
-    } else if (srcLanguage != nullptr && strcmp(srcLanguage, SRC_LANGUAGE_JS) == 0) {
-        bundleProfile.isNativeApp = false;
-    } else {
-        // fallback: js field absent/empty => native app
-        cJSON *jsObject = ParseValue(moduleObject, PROFILE_KEY_JS, static_cast<cJSON *>(nullptr));
-        bundleProfile.isNativeApp = ((jsObject == nullptr) ||
-            (cJSON_IsArray(jsObject) && cJSON_GetArraySize(jsObject) == 0));
-    }
+    bundleProfile.isNativeApp = IsNativeApp(moduleObject, abilityObjects);
 #endif
     return ParseAbilityInfo(abilityObjects, bundleProfile, bundleRes);
 }
+
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+bool GtBundleParser::IsNativeApp(const cJSON *moduleObject, const cJSON *abilityObjects)
+{
+    const cJSON *firstAbility = cJSON_GetArrayItem(abilityObjects, 0);
+    const char *srcLanguage = ParseValue(firstAbility, PROFILE_KEY_SRC_LANGUAGE);
+    if (srcLanguage == nullptr) {
+        srcLanguage = ParseValue(moduleObject, PROFILE_KEY_SRC_LANGUAGE);
+    }
+    if (srcLanguage != nullptr) {
+        if (strcmp(srcLanguage, SRC_LANGUAGE_C) == 0) {
+            return true;
+        }
+        if (strcmp(srcLanguage, SRC_LANGUAGE_JS) == 0) {
+            return false;
+        }
+    }
+    // Older profiles use an absent or empty js array to identify a Native app.
+    const cJSON *jsObject = ParseValue(moduleObject, PROFILE_KEY_JS, nullptr);
+    return jsObject == nullptr || (cJSON_IsArray(jsObject) && cJSON_GetArraySize(jsObject) == 0);
+}
+#endif
 
 uint8_t GtBundleParser::ParseAbilityInfo(const cJSON *abilityInfoObjects, BundleProfile &bundleProfile,
     BundleRes &bundleRes)
@@ -349,30 +405,39 @@ uint8_t GtBundleParser::ParseAbilityInfo(const cJSON *abilityInfoObjects, Bundle
     CHECK_LENGTH(strlen(bundleProfile.label), MAX_LABLE_LEN,
         ERR_APPEXECFWK_INSTALL_FAILED_EXCEED_MAX_LABEL_LENGTH_ERROR);
 
-    bundleProfile.iconPath = ParseValue(firstAbilityJson, PROFILE_KEY_MODULE_ABILITY_ICON);
-    CHECK_NULL(bundleProfile.iconPath, ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_ICONPATH_ERROR);
-#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
-    if (bundleProfile.isNativeApp && !BundleUtil::StartWith(bundleProfile.iconPath, DEFAULT_ICON_SETTING_BEGIN)) {
-        // Native app with plain file path: skip iconId, keep original path
-        bundleRes.abilityRes->iconId = 0;
-    } else {
-#endif
-        if (strcmp(bundleProfile.iconPath, DEFAULT_ICON_SETTING) != 0) {
-            return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_ICONPATH_ERROR;
-        }
-        int32_t iconId = ParseValue(firstAbilityJson, ICON_ID, -1);
-        if (iconId < 0) {
-            return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_ICONPATH_ERROR;
-        }
-        bundleRes.abilityRes->iconId = iconId;
-#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    uint8_t errorCode = ParseAbilityIcon(firstAbilityJson, bundleProfile, *bundleRes.abilityRes);
+    if (errorCode != ERR_OK) {
+        return errorCode;
     }
-#endif
     if (cJSON_HasObjectItem(firstAbilityJson, PROFILE_KEY_MODULE_ABILITY_SRC_PATH)) {
         bundleProfile.srcPath = ParseValue(firstAbilityJson, PROFILE_KEY_MODULE_ABILITY_SRC_PATH);
         CHECK_NULL(bundleProfile.srcPath, ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_SRC_PATH_ERROR);
     }
     return ParseAllAbilityInfo(abilityInfoObjects, bundleProfile);
+}
+
+uint8_t GtBundleParser::ParseAbilityIcon(const cJSON *abilityObject, BundleProfile &bundleProfile,
+    AbilityRes &abilityRes)
+{
+    bundleProfile.iconPath = ParseValue(abilityObject, PROFILE_KEY_MODULE_ABILITY_ICON);
+    CHECK_NULL(bundleProfile.iconPath, ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_ICONPATH_ERROR);
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    if (bundleProfile.isNativeApp) {
+        if (!BundleUtil::StartWith(bundleProfile.iconPath, DEFAULT_ICON_SETTING_BEGIN)) {
+            abilityRes.iconId = 0;
+            return ERR_OK;
+        }
+    } else
+#endif
+    if (strcmp(bundleProfile.iconPath, DEFAULT_ICON_SETTING) != 0) {
+        return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_ICONPATH_ERROR;
+    }
+    int32_t iconId = ParseValue(abilityObject, ICON_ID, -1);
+    if (iconId < 0) {
+        return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_ICONPATH_ERROR;
+    }
+    abilityRes.iconId = iconId;
+    return ERR_OK;
 }
 
 uint8_t GtBundleParser::ParseAllAbilityInfo(const cJSON *abilityObjects, BundleProfile &bundleProfile)
@@ -399,6 +464,10 @@ uint8_t GtBundleParser::ParseAllAbilityInfo(const cJSON *abilityObjects, BundleP
     const cJSON *object = nullptr;
     cJSON_ArrayForEach(object, abilityObjects) {
         abilityInfoPtr->bundleName = bundleProfile.bundleName;
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+        // moduleName and name are mandatory fields of abilityInfo serialization on small system
+        abilityInfoPtr->moduleName = bundleProfile.moduleInfo.moduleName;
+#endif
         uint8_t errorCode = ParsePerAbilityInfo(object, *abilityInfoPtr++);
         CHECK_IS_TRUE((errorCode == ERR_OK), errorCode);
     }
@@ -406,6 +475,23 @@ uint8_t GtBundleParser::ParseAllAbilityInfo(const cJSON *abilityObjects, BundleP
 }
 uint8_t GtBundleParser::ParsePerAbilityInfo(const cJSON *abilityObjects, AbilityInfo &abilityInfo)
 {
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+    // ability name is a mandatory field of abilityInfo serialization on small system
+    abilityInfo.name = ParseValue(abilityObjects, PROFILE_KEY_MODULE_ABILITY_NAME);
+    CHECK_NULL(abilityInfo.name, ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ABILITY_NAME_ERROR);
+    // abilityType is required by ability launch: only PAGE type creates the AbilityWindow
+    char *abilityType = ParseValue(abilityObjects, PROFILE_KEY_MODULE_ABILITY_TYPE);
+    if (abilityType == nullptr) {
+        // mini system packs are page form only, default to PAGE for cross system compatibility
+        abilityInfo.abilityType = PAGE;
+    } else if (strcmp(abilityType, "page") == 0) {
+        abilityInfo.abilityType = PAGE;
+    } else if (strcmp(abilityType, "service") == 0) {
+        abilityInfo.abilityType = SERVICE;
+    } else {
+        abilityInfo.abilityType = UNKNOWN;
+    }
+#endif
     HILOG_INFO(HILOG_MODULE_AAFWK, "[BMS] start parse skill and metadata");
     uint8_t errorCode = ParseAbilitySkills(abilityObjects, abilityInfo);
     if (errorCode != ERR_OK) {
@@ -623,6 +709,17 @@ BundleInfo *GtBundleParser::CreateBundleInfo(const char *path, const BundleProfi
         BundleInfoUtils::FreeBundleInfo(bundleInfo);
         return nullptr;
     }
+#ifdef _MINI_BMS_
+    if (bundleProfile.isNativeApp && bundleProfile.iconPath != nullptr &&
+        !BundleUtil::StartWith(bundleProfile.iconPath, DEFAULT_ICON_SETTING_BEGIN)) {
+        char iconFullPath[PATH_LENGTH + 1] = { 0 };
+        if (snprintf_s(iconFullPath, sizeof(iconFullPath), sizeof(iconFullPath) - 1, "%s%s%s%s%s",
+            bundleInfo->codePath, PATH_SEPARATOR, bundleProfile.moduleInfo.moduleName,
+            PATH_SEPARATOR, bundleProfile.iconPath) > 0) {
+            BundleInfoUtils::SetBundleInfoBigIconPath(bundleInfo, iconFullPath);
+        }
+    }
+#endif
 #ifdef _MINI_BMS_PERMISSION_
     RefreshAllServiceTimeStamp();
 #endif
@@ -635,9 +732,9 @@ BundleInfo *GtBundleParser::CreateBundleInfo(const char *path, const BundleProfi
     }
     // get js path
     char *jsPath = nullptr;
-#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+#ifdef _MINI_BMS_
+    // native app has no js directory, set srcPath to codePath for dlopen
     if (bundleProfile.isNativeApp) {
-        // Native app: no JS path, use codePath directly
         jsPath = Utils::Strdup(bundleInfo->codePath);
     } else
 #endif
@@ -671,9 +768,7 @@ BundleInfo *GtBundleParser::CreateBundleInfo(const char *path, const BundleProfi
     AdapterFree(abilityInfo.srcPath);
     return bundleInfo;
 }
-#endif // OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 
-#ifndef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
 uint8_t GtBundleParser::ConvertResInfoToBundleInfo(const char *path, uint32_t labelId, uint32_t iconId,
     BundleInfo *bundleInfo)
 {
@@ -687,6 +782,10 @@ uint8_t GtBundleParser::ConvertResInfoToBundleInfo(const char *path, uint32_t la
     char *resPath = BundleUtil::Strscat(resPathComp, sizeof(resPathComp) / sizeof(char *));
     if (resPath == nullptr) {
         return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
+    }
+    if (labelId == 0 && iconId == 0) {
+        AdapterFree(resPath);
+        return ERR_OK;
     }
     if (!BundleUtil::IsFile(resPath)) {
         AdapterFree(resPath);
@@ -709,7 +808,7 @@ uint8_t GtBundleParser::ConvertResInfoToBundleInfo(const char *path, uint32_t la
             return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
         }
     }
-    if (!ConvertIconResToBundleInfo(resPath, iconId, bundleInfo)) {
+    if (iconId != 0 && !ConvertIconResToBundleInfo(resPath, iconId, bundleInfo)) {
         AdapterFree(resPath);
         return ERR_APPEXECFWK_INSTALL_FAILED_PARSE_ICON_RES_ERROR;
     }
@@ -800,7 +899,7 @@ bool GtBundleParser::ConvertIconResToBundleInfo(const char *resPath, uint32_t ic
     }
     return true;
 }
-#endif // OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+#endif
 
 uint8_t GtBundleParser::ParseHapProfile(int32_t fp, uint32_t fileSize, Permissions &permissions, BundleRes &bundleRes,
     BundleInfo **bundleInfo)
@@ -877,10 +976,19 @@ uint8_t GtBundleParser::SaveBundleInfo(const BundleProfile &bundleProfile, const
         *bundleInfo = nullptr;
         return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
     }
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+    // small system: fill abilityInfos array, the start link provides srcPath through BundleInfo.codePath
+    if (!BundleInfoUtils::SetBundleInfoAbilityInfos(*bundleInfo, bundleProfile.abilityInfos,
+        bundleProfile.numOfAbility)) {
+        BundleInfoUtils::FreeBundleInfo(*bundleInfo);
+        *bundleInfo = nullptr;
+        return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
+    }
+#else
     char *jsPath = nullptr;
-#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+#ifdef _MINI_BMS_
+    // native app has no js directory, set srcPath to codePath for dlopen
     if (bundleProfile.isNativeApp) {
-        // Native app: no JS path, use codePath directly
         jsPath = Utils::Strdup((*bundleInfo)->codePath);
     } else
 #endif
@@ -897,32 +1005,6 @@ uint8_t GtBundleParser::SaveBundleInfo(const BundleProfile &bundleProfile, const
         return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
     }
 
-#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
-    // small system: BundleInfo uses abilityInfos array
-    AbilityInfo *abilityInfo = reinterpret_cast<AbilityInfo *>(AdapterMalloc(sizeof(AbilityInfo)));
-    if (abilityInfo == nullptr) {
-        AdapterFree(jsPath);
-        BundleInfoUtils::FreeBundleInfo(*bundleInfo);
-        *bundleInfo = nullptr;
-        return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
-    }
-    if (memset_s(abilityInfo, sizeof(AbilityInfo), 0, sizeof(AbilityInfo)) != EOK) {
-        AdapterFree(abilityInfo);
-        AdapterFree(jsPath);
-        BundleInfoUtils::FreeBundleInfo(*bundleInfo);
-        *bundleInfo = nullptr;
-        return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
-    }
-    abilityInfo->bundleName = (*bundleInfo)->bundleName;
-    if (!BundleInfoUtils::SetBundleInfoAbilityInfos(*bundleInfo, abilityInfo, 1)) {
-        AdapterFree(abilityInfo);
-        AdapterFree(jsPath);
-        BundleInfoUtils::FreeBundleInfo(*bundleInfo);
-        *bundleInfo = nullptr;
-        return ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_ERROR;
-    }
-    AdapterFree(jsPath);
-#else
     AbilityInfo abilityInfo = {.srcPath = jsPath, .bundleName = (*bundleInfo)->bundleName};
     // set abilityInfo
 #ifdef _MINI_BMS_PARSE_METADATA_
@@ -957,6 +1039,7 @@ bool GtBundleParser::SetBundleInfo(const char *installedPath, const BundleProfil
     bundleInfo->targetApi = bundleProfile.profileApiVersion.maxApiVersion;
     bundleInfo->codePath = const_cast<char *>(installedPath);
 #if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    bundleInfo->isKeepAlive = bundleProfile.isKeepAlive;
     bundleInfo->isNativeApp = bundleProfile.isNativeApp;
 #endif
 
@@ -1016,6 +1099,19 @@ bool GtBundleParser::SetModuleInfos(const BundleProfile &bundleProfile, BundleIn
     if (!ModuleInfoUtils::SetModuleInfoModuleName(bundleInfo->moduleInfos, bundleProfile.moduleInfo.moduleName)) {
         return false;
     }
+#ifdef OHOS_APPEXECFWK_BMS_BUNDLEMANAGER
+    // moduleType is a mandatory field of moduleInfo serialization on small system
+    if (!ModuleInfoUtils::SetModuleInfoModuleType(bundleInfo->moduleInfos,
+        bundleProfile.moduleInfo.moduleType)) {
+        return false;
+    }
+    bundleInfo->moduleInfos[0].isDeliveryInstall = bundleProfile.moduleInfo.isDeliveryInstall;
+    // deviceType is a mandatory field of moduleInfo serialization on small system
+    if (!ModuleInfoUtils::SetModuleInfoDeviceType(bundleInfo->moduleInfos,
+        const_cast<char **>(bundleProfile.moduleInfo.deviceType), DEVICE_TYPE_SIZE)) {
+        return false;
+    }
+#endif
     return true;
 }
 

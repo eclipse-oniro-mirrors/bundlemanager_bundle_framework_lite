@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020 Huawei Device Co., Ltd.
+ * Copyright (c) 2020-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -24,9 +24,6 @@ extern "C" {
 #endif
 #include "appexecfwk_errors.h"
 #include "bundle_util.h"
-#ifdef _MINI_BMS_
-#include "bundle_fingerprint.h"
-#endif
 #include "bundlems_log.h"
 #include "cstdio"
 #include "dirent.h"
@@ -112,18 +109,16 @@ uint8_t GtBundleInstaller::VerifySignature(const char *path, SignatureInfo &sign
     uint8_t bundleStyle)
 {
 #ifdef _MINI_BMS_
-    VerifyResult verifyResult {};
+    VerifyResult verifyResult;
     // verify signature
     (void) APPVERI_SetDebugMode(true);
     int32_t ret = APPVERI_AppVerify(path, &verifyResult);
     HILOG_INFO(HILOG_MODULE_AAFWK, "[BMS] APPVERI_AppVerify is %d", ret);
     uint8_t errorCode = SwitchErrorCode(ret);
-    if (ret != V_OK) {
-        return errorCode == ERR_OK ? ERR_APPEXECFWK_INSTALL_FAILED_INTERNAL_SIGNATURE_ERROR : errorCode;
+    if (errorCode != ERR_OK) {
+        return errorCode;
     }
     fileSize = APPVERI_GetUnsignedFileLength(path);
-    const auto &certificate = verifyResult.profile.bundleInfo;
-    (void)GetVerifiedCertificateFingerprint(certificate.releaseCert, certificate.devCert, signatureInfo.fingerprint);
     signatureInfo.appId = Utils::Strdup(verifyResult.profile.appid);
     signatureInfo.bundleName = Utils::Strdup(verifyResult.profile.bundleInfo.bundleName);
     if (signatureInfo.appId == nullptr || signatureInfo.bundleName == nullptr) {
@@ -267,7 +262,6 @@ uint8_t GtBundleInstaller::ProcessBundleInstall(const char *path, const char *ra
     installRecord.bundleName = bundleInfo->bundleName;
 #ifdef _MINI_BMS_
     installRecord.appId = signatureInfo.appId;
-    installRecord.fingerprint = signatureInfo.fingerprint;
     bundleInfo->appId = Utils::Strdup(signatureInfo.appId);
 #else
     char innerAppId[] = "appId";
@@ -297,7 +291,14 @@ uint8_t GtBundleInstaller::ProcessBundleInstall(const char *path, const char *ra
     installRecord.jsEngineVersion = jsEngineVersion;
     // try to transform js file to bc file
     RefreshAllServiceTimeStamp();
-    errorCode = TransformJsToBc(tmpCodePath, installRecord);
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    // bc transform is meaningless for native app which has no js files
+    if (!bundleInfo->isNativeApp) {
+#endif
+        errorCode = TransformJsToBc(tmpCodePath, installRecord);
+#if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
+    }
+#endif
     CHECK_PRO_PART_ROLLBACK(errorCode, tmpCodePath, permissions, bundleInfo, signatureInfo);
 #endif
     (void) GtManagerService::GetInstance().ReportInstallCallback(OPERATION_DOING, 0,
@@ -532,7 +533,7 @@ uint8_t GtBundleInstaller::UpdateBundleInfo(uint8_t bundleStyle, uint32_t labelI
     }
 
 #if defined(OHOS_APPEXECFWK_BMS_BUNDLEMANAGER) || defined(_MINI_BMS_)
-    // Native app has no JS directory, skip JS dir check
+    // native app has no js directory, skip js dir check
     if (!bundleInfo->isNativeApp) {
 #endif
         if (!BundleUtil::IsDir(bundleInfo->abilityInfo->srcPath)) {
@@ -597,7 +598,7 @@ uint8_t GtBundleInstaller::AddBundleResList(const char *bundleName, uint32_t lab
     return ERR_OK;
 }
 
-uint8_t GtBundleInstaller::Uninstall(const char *bundleName, bool keepData)
+uint8_t GtBundleInstaller::Uninstall(const char *bundleName)
 {
     if (bundleName == nullptr) {
         return ERR_APPEXECFWK_UNINSTALL_FAILED_PARAM_ERROR;
@@ -622,8 +623,7 @@ uint8_t GtBundleInstaller::Uninstall(const char *bundleName, bool keepData)
     }
 #endif
     bool res = CheckIsThirdSystemBundle(bundleName);
-    if (!BundleUtil::RemoveDir(bundleInfo->codePath) ||
-        (!keepData && !BundleUtil::RemoveDir(bundleInfo->dataPath))) {
+    if (!(BundleUtil::RemoveDir(bundleInfo->codePath) && BundleUtil::RemoveDir(bundleInfo->dataPath))) {
         GtManagerService::GetInstance().RemoveBundleInfo(bundleName);
         GtManagerService::GetInstance().RemoveBundleResList(bundleName);
         if (!res) {

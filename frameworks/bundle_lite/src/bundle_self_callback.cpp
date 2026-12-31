@@ -82,12 +82,6 @@ int32 BundleSelfCallback::GenerateLocalServiceId()
     return ERR_OK;
 }
 
-const SvcIdentity *BundleSelfCallback::RegisterBundleSelfCallback(InstallerCallback installerCallback)
-{
-    uint64_t ticket = 0;
-    return RegisterBundleSelfCallback(installerCallback, ticket);
-}
-
 const SvcIdentity *BundleSelfCallback::RegisterBundleSelfCallback(InstallerCallback installerCallback, uint64_t &ticket)
 {
     std::lock_guard<std::mutex> lock(mutex_);
